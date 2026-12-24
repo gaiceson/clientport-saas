@@ -1,36 +1,210 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ClientPort
 
-## Getting Started
+Client portals for agencies. Each project gets one private link where the client uploads onboarding files, approves milestones or asks for revisions, and sees what is due. The agency runs everything from a dashboard.
 
-First, run the development server:
+- **Agency dashboard** (`/dashboard`): create clients and projects from three built-in templates (website build, brand identity, consulting) or duplicate an existing project; issue, reissue, expire and revoke portal links; see progress and everything that is waiting on a client.
+- **Client portal** (`/p/[token]`): no login. Onboarding checklist (file uploads, written answers, confirmations), milestone approval with revision comments, invoice schedule with external payment links. Shows the agency's logo and brand color on the Agency plan.
+- **Plans**: Free (1 active portal), Pro ($49/mo, 15 portals), Agency ($99/mo, unlimited plus custom branding), enforced server-side.
+- **Billing webhook** (`/api/webhooks/billing`): one endpoint for Stripe, Polar and Creem that verifies the signature and updates the agency's plan.
+- **Languages**: English by default, Korean via the EN/KO toggle on every screen.
+
+## 한국어 요약
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local      # SEED_ADMIN_PASSWORD 입력 (8자 이상)
+npm run db:migrate              # ./.data/clientport.db 생성 및 마이그레이션
+npm run db:seed                 # 관리자 계정 생성 (admin@clientport.test)
+npm run dev                     # http://localhost:3000
+npm test                        # 단위 테스트 (Vitest)
+npm run test:e2e                # E2E 테스트 (Playwright, 최초 1회 npx playwright install chromium)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+DB 전환, 배포, 결제 환경변수는 아래 영문 섹션을 참고하세요.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| | |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Cache Components), React 19, TypeScript |
+| Styling | Tailwind CSS 4 |
+| Database | Drizzle ORM on SQLite: better-sqlite3 locally, Turso/libSQL or Cloudflare D1 in production |
+| Auth | Email and password for agency users (scrypt, database sessions); unguessable token links for clients |
+| Tests | Vitest (unit), Playwright (end to end) |
 
-## Learn More
+Requires Node.js 22 or newer.
 
-To learn more about Next.js, take a look at the following resources:
+## Run it locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+cp .env.example .env.local
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set `SEED_ADMIN_PASSWORD` in `.env.local` (at least 8 characters), then:
 
-## Deploy on Vercel
+```bash
+npm run db:migrate   # creates ./.data/clientport.db and applies migrations
+npm run db:seed      # creates the admin account from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD
+npm run dev          # http://localhost:3000
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Log in at `/login` with the seeded account, or create a new agency at `/signup`. New agencies start on the Free plan.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Generate route types, then `tsc --noEmit` |
+| `npm test` | Unit tests |
+| `npm run test:e2e` | End-to-end tests |
+| `npm run db:generate` | Generate a SQL migration from `src/db/schema.ts` |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:seed` | Create the admin account if it does not exist |
+
+## Tests
+
+```bash
+npm test                          # 114 unit tests
+npx playwright install chromium   # once
+npm run test:e2e                  # 4 end-to-end scenarios
+```
+
+**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions, milestone approval, invoices, tenant isolation, webhook signatures for all three providers, event handling and idempotency, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
+
+**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan, link reissue, Agency branding, and the language toggle.
+
+## Database
+
+The schema lives in `src/db/schema.ts`; SQL migrations are in `drizzle/`. The app talks to one `Db` type (`src/db/index.ts`) and the driver is chosen by environment:
+
+| `DB_DRIVER` | Use | Connection |
+| --- | --- | --- |
+| `better-sqlite3` (default) | Local development, tests, a single Node server with a disk | `DATABASE_URL=file:./.data/clientport.db` |
+| `libsql` | Turso or any libSQL server | `DATABASE_URL=libsql://<db>.turso.io`, `DATABASE_AUTH_TOKEN=...` |
+| `d1` | Cloudflare D1 | Binding named by `D1_BINDING` (default `DB`) |
+
+If `DB_DRIVER` is unset, a `libsql://` or `https://` URL selects libSQL and anything else selects better-sqlite3.
+
+Two rules keep the code portable across the three: every query is awaited, and nothing uses `db.transaction()` (its callback is synchronous on better-sqlite3 and it is not available on D1).
+
+### Migrations
+
+```bash
+npm run db:generate   # after editing src/db/schema.ts; commit the new file in drizzle/
+npm run db:migrate    # better-sqlite3 or libSQL, using DATABASE_URL from .env.local
+```
+
+For Turso, run `db:migrate` with the production `DATABASE_URL` and `DATABASE_AUTH_TOKEN` set. For D1, point wrangler at the same folder (`"migrations_dir": "drizzle"` in the D1 binding) and run:
+
+```bash
+npx wrangler d1 migrations apply <database-name> --remote
+```
+
+## Plans and limits
+
+| Plan | Price | Active portals | Custom branding |
+| --- | --- | --- | --- |
+| Free | $0 | 1 | No |
+| Pro | $49 / month | 15 | No |
+| Agency | $99 / month | Unlimited | Yes |
+
+Defined in `src/lib/plans.ts`. A portal is *active* when its project is not archived and its link is neither revoked nor expired. The limit is checked whenever an action would add an active portal: creating or duplicating a project, reissuing a dead link, or restoring an archived project. Swapping a live link for a new one is always allowed. After a downgrade, existing portals keep working; new ones are blocked until the agency is back under the limit.
+
+## Billing webhook
+
+`POST /api/webhooks/billing` accepts events from Stripe, Polar and Creem. The provider comes from `?provider=stripe|polar|creem` or is inferred from the signature header. A provider is rejected with 503 until its webhook secret is configured.
+
+| Provider | Signature | Plan comes from |
+| --- | --- | --- |
+| Stripe | `Stripe-Signature` (`t=…,v1=…`, HMAC-SHA256 over `t.body`, 5 minute tolerance) | `STRIPE_PRICE_PRO` / `STRIPE_PRICE_AGENCY` matched against the subscription's price |
+| Polar | Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`); both the current and the legacy key derivation are tried | `POLAR_PRODUCT_PRO` / `POLAR_PRODUCT_AGENCY` |
+| Creem | `creem-signature` (hex HMAC-SHA256 of the raw body) | `CREEM_PRODUCT_PRO` / `CREEM_PRODUCT_AGENCY` |
+
+How an event finds its agency: our agency id is echoed back by the provider (`client_reference_id` on a Stripe checkout session, `metadata.agency_id` elsewhere). The first event stores the provider's customer and subscription ids on the agency, so later events that carry no metadata are matched by those. If no product id is configured, `metadata.plan_tier` (`pro` or `agency`) is used.
+
+An active or trialing subscription sets `plan_tier`; a deleted, revoked or expired one returns the agency to Free. Each delivery is recorded in `billing_events`, so a retried delivery is applied once.
+
+Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT_URL_AGENCY` with `?client_reference_id=<agency id>` appended, which is what Stripe Payment Links expect. For Polar or Creem, create the checkout through their API with `metadata.agency_id` set.
+
+**Before going live:** the signature checks follow each provider's documentation and are tested against signatures generated in this repo. They have not been run against live provider traffic. Send a test event from each provider's dashboard and confirm it is accepted.
+
+Send yourself a local Stripe-style event:
+
+```bash
+node -e '
+const crypto = require("crypto");
+const body = JSON.stringify({ id: "evt_local_1", type: "customer.subscription.updated",
+  data: { object: { id: "sub_1", customer: "cus_1", status: "active",
+    metadata: { agency_id: process.argv[1], plan_tier: "pro" }, items: { data: [] } } } });
+const t = Math.floor(Date.now() / 1000);
+const v1 = crypto.createHmac("sha256", process.env.STRIPE_WEBHOOK_SECRET).update(t + "." + body).digest("hex");
+fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
+  headers: { "stripe-signature": `t=${t},v1=${v1}` } }).then(r => r.text()).then(console.log);
+' <agency-id>
+```
+
+## Security notes
+
+- **Portal links** carry a 256-bit random token. The token is checked on every page load, form submission and file download, so revoking, reissuing or expiring a link takes effect on the next request. Portal pages send `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`.
+- **Tokens are stored as issued**, not hashed, so the dashboard can show the link again. Anyone with read access to the database can open portals.
+- **Tenant isolation**: every dashboard query and mutation is scoped to the signed-in user's agency; every portal mutation is scoped to the project the token resolves to.
+- **Uploads** are limited to 10 MB, stored under a server-generated key, and always served as `application/octet-stream` attachments.
+- **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
+- **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored.
+
+## Deploying
+
+The app needs a Node.js runtime, a database, and somewhere to keep uploaded files.
+
+**A Node server with a disk** (VPS, Fly.io, Railway, Render): keep the defaults. Point `DATABASE_URL` and `UPLOAD_DIR` at a persistent volume, run `npm run db:migrate`, then `npm run build && npm start`.
+
+**Serverless Node (for example Vercel) with Turso**: set `DB_DRIVER=libsql`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, and run `npm run db:migrate` against the production database from CI or your machine. Serverless filesystems are not persistent, so file uploads need an object-storage implementation first (see Limitations).
+
+**Cloudflare Workers with D1**: set `DB_DRIVER=d1` and bind the database as `DB`. The D1 code path reads the binding from the request context that the OpenNext Cloudflare adapter provides. This path is implemented but has not been run in this repo, and uploads need an R2 implementation of `FileStorage`. If the adapter does not support Cache Components, set `cacheComponents: false` in `next.config.ts`; the app does not use `use cache`, so it runs the same way.
+
+In every case set `APP_URL` to the public `https://` origin.
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `APP_URL` | Production | Public origin; used for portal links and to mark cookies Secure |
+| `DB_DRIVER` | No | `better-sqlite3` (default), `libsql` or `d1` |
+| `DATABASE_URL` | No | `file:` path or `libsql://` URL. Default `file:./.data/clientport.db` |
+| `DATABASE_AUTH_TOKEN` | libSQL | Turso auth token |
+| `D1_BINDING` | No | D1 binding name. Default `DB` |
+| `STORAGE_DRIVER` | No | Only `local` is implemented |
+| `UPLOAD_DIR` | No | Where uploads are written. Default `./.data/uploads` |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AGENCY_NAME` | For `db:seed` | Admin account created by the seed script |
+| `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted checkout pages behind the Upgrade buttons |
+| `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY` | For Stripe | Webhook signing secret and price ids |
+| `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_PRO`, `POLAR_PRODUCT_AGENCY` | For Polar | Webhook secret and product ids |
+| `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCT_PRO`, `CREEM_PRODUCT_AGENCY` | For Creem | Webhook secret and product ids |
+
+Real keys go in `.env.local` or your host's secret store. `.env.example` is the only env file committed.
+
+## Project layout
+
+```
+drizzle/                 SQL migrations
+scripts/                 migrate, seed, E2E database reset
+src/app/                 routes: landing, (auth), dashboard, p/[token], api
+src/components/          shared UI (forms, progress track, locale toggle)
+src/db/                  schema, driver selection, migrations runner
+src/lib/                 plans, progress, portal links, templates, validation, i18n, billing
+src/lib/services/        database operations: accounts, projects, portal, billing
+src/proxy.ts             redirects signed-out visitors away from /dashboard
+tests/unit, tests/e2e    Vitest and Playwright
+```
+
+## Limitations
+
+- File storage is local disk only. `src/lib/storage.ts` defines the `FileStorage` interface that an S3 or R2 implementation would fill in.
+- The D1 driver and the webhook signature checks have not been exercised against the real services (see above).
+- No email is sent: the agency copies the portal link and shares it. There is no password reset and no rate limiting on login.
+- Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.
+- The agency logo is a URL to an image hosted elsewhere, not an upload.

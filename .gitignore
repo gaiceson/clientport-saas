@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local data (SQLite files, uploads)
+/.data/
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+
+# committed template for env files
+!.env.example

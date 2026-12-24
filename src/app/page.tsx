@@ -1,69 +1,143 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { LocaleScope, LocaleToggle, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
+import type { MessageKey } from "@/lib/i18n/dictionaries";
+import { getI18n } from "@/lib/i18n/server";
+import { PLANS } from "@/lib/plans";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <Suspense fallback={<PageLoading />}>
+      <Landing />
+    </Suspense>
+  );
+}
+
+async function Landing() {
+  const { locale, t } = await getI18n();
+
+  const steps = ["1", "2", "3"] as const;
+  const plans = [
+    { tier: "free", features: ["pricing.free.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
+    { tier: "pro", features: ["pricing.pro.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
+    { tier: "agency", features: ["pricing.agency.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.branding"] },
+  ] as const satisfies readonly { tier: keyof typeof PLANS; features: readonly MessageKey[] }[];
+
+  return (
+    <LocaleScope locale={locale} className="flex flex-1 flex-col bg-surface">
+      <header className="border-b border-line">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+          <Wordmark className="text-lg" />
+          <nav className="flex items-center gap-3">
+            <LocaleToggle locale={locale} label={t("common.language")} />
+            <Link href="/login" className="btn-quiet">
+              {t("nav.login")}
+            </Link>
+            <Link href="/signup" className="btn-primary">
+              {t("nav.signup")}
+            </Link>
+          </nav>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      </header>
+
+      <main className="flex-1">
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-[1.1fr_1fr] lg:py-24">
+          <div>
+            <h1 className="max-w-[22ch] text-4xl leading-[1.15] font-semibold tracking-tight text-balance sm:text-[2.75rem]">
+              {t("landing.title")}
+            </h1>
+            <p className="mt-5 max-w-[52ch] text-lg text-muted">{t("landing.subtitle")}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/signup" className="btn-primary px-5 py-2.5 text-[15px]">
+                {t("landing.cta")}
+              </Link>
+              <Link href="/login" className="btn-secondary px-5 py-2.5 text-[15px]">
+                {t("landing.secondaryCta")}
+              </Link>
+            </div>
+          </div>
+
+          {/* A static picture of the client's view, built from the same parts as the real portal. */}
+          <figure aria-label={t("landing.preview.caption")}>
+            <div className="panel overflow-hidden" aria-hidden="true">
+              <div className="border-b border-line px-5 py-4">
+                <p className="text-sm text-muted">Northwind Studio</p>
+                <p className="mt-0.5 font-semibold">Acme website</p>
+                <div className="mt-3">
+                  <ProgressTrack steps={[true, true, true, true, false, false, false, false, false]} label="" />
+                </div>
+                <p className="mt-2 text-[13px] text-muted">{t("portal.progress", { done: 4, total: 9 })}</p>
+              </div>
+              <ul className="divide-y divide-line text-sm">
+                <li className="flex items-center justify-between gap-3 px-5 py-3">
+                  <span>{locale === "ko" ? "로고 파일 업로드" : "Upload your logo files"}</span>
+                  <span className="badge-done">{t("portal.item.done")}</span>
+                </li>
+                <li className="px-5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span>{locale === "ko" ? "와이어프레임" : "Wireframes"}</span>
+                    <span className="badge-wait">{t("milestone.status.in_review")}</span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <span className="btn-primary">{t("portal.milestone.approve")}</span>
+                    <span className="btn-secondary">{t("portal.milestone.requestRevision")}</span>
+                  </div>
+                </li>
+                <li className="flex items-center justify-between gap-3 px-5 py-3">
+                  <span>
+                    {t("invoice.kind.deposit")} <span className="text-muted tabular-nums">$3,000.00</span>
+                  </span>
+                  <span className="badge-wait">{t("invoice.status.due")}</span>
+                </li>
+              </ul>
+            </div>
+            <figcaption className="mt-3 text-[13px] text-muted">{t("landing.preview.caption")}</figcaption>
+          </figure>
+        </section>
+
+        <section className="border-t border-line bg-page">
+          <div className="mx-auto max-w-6xl px-6 py-16">
+            <h2 className="text-2xl font-semibold tracking-tight">{t("landing.how.title")}</h2>
+            <ol className="mt-8 grid gap-8 md:grid-cols-3">
+              {steps.map((step) => (
+                <li key={step} className="border-t-2 border-ink pt-4">
+                  <span className="text-sm font-semibold text-muted tabular-nums">{step}</span>
+                  <h3 className="mt-1 text-lg font-semibold">{t(`landing.how.${step}.title`)}</h3>
+                  <p className="mt-2 text-muted">{t(`landing.how.${step}.body`)}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="border-t border-line">
+          <div className="mx-auto max-w-6xl px-6 py-16">
+            <h2 className="text-2xl font-semibold tracking-tight">{t("pricing.title")}</h2>
+            <div className="mt-8 grid gap-4 md:grid-cols-3">
+              {plans.map(({ tier, features }) => (
+                <div key={tier} className="panel flex flex-col p-6">
+                  <h3 className="font-semibold">{t(`pricing.${tier}.name`)}</h3>
+                  <p className="mt-3">
+                    <span className="text-3xl font-semibold tracking-tight tabular-nums">${PLANS[tier].priceMonthly}</span>
+                    <span className="ml-1.5 text-sm text-muted">{t("pricing.perMonth")}</span>
+                  </p>
+                  <ul className="mt-5 space-y-2 text-sm">
+                    {features.map((feature) => (
+                      <li key={feature} className="border-t border-line pt-2">
+                        {t(feature)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
-    </div>
+
+      <footer className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-6 py-6 text-[13px] text-muted">© 2026 ClientPort</div>
+      </footer>
+    </LocaleScope>
   );
 }
