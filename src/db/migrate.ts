@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { DEFAULT_DATABASE_URL, resolveDriver, sqliteFilePath, type Db } from "./index";
+import { DEFAULT_DATABASE_URL, openBetterSqlite, resolveDriver, sqliteFilePath, type Db } from "./index";
 
 export const MIGRATIONS_FOLDER = resolve(process.cwd(), "drizzle");
 
@@ -25,25 +25,19 @@ export async function runMigrations(env: Env = process.env): Promise<void> {
 
   const { mkdirSync } = await import("node:fs");
   const { dirname } = await import("node:path");
-  const { default: Database } = await import("better-sqlite3");
-  const { drizzle } = await import("drizzle-orm/better-sqlite3");
   const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
   const path = sqliteFilePath(url);
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const sqlite = new Database(path);
-  migrate(drizzle(sqlite), { migrationsFolder: MIGRATIONS_FOLDER });
-  sqlite.close();
+  const db = await openBetterSqlite(path);
+  migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  db.$client.close();
 }
 
 /** Fresh in-memory database with the full schema applied. Used by unit tests. */
 export async function createMemoryDb(): Promise<Db> {
-  const { default: Database } = await import("better-sqlite3");
-  const { drizzle } = await import("drizzle-orm/better-sqlite3");
   const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
-  const schema = await import("./schema");
-  const sqlite = new Database(":memory:");
-  sqlite.pragma("foreign_keys = ON");
-  const db = drizzle(sqlite, { schema });
+  const db = await openBetterSqlite(":memory:");
+  db.$client.pragma("foreign_keys = ON");
   migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return db as unknown as Db;
 }

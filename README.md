@@ -93,6 +93,8 @@ Leave `DB_DRIVER` unset unless you need to force a choice: a `libsql://`, `https
 
 `src/instrumentation.ts` runs `validateEnv()` (`src/lib/env.ts`) once when the server starts, and the server refuses to start if the configuration is invalid, listing every problem: an unknown or contradictory database driver, missing `S3_*` values for `STORAGE_DRIVER=s3`, or no `APP_URL` in production. An `http://` `APP_URL` in production only logs a warning (cookies are then not marked Secure). The check is skipped during `next build`, so building needs no runtime secrets.
 
+`better-sqlite3` is a native addon and is listed under `optionalDependencies`. Where it cannot be compiled (no `make`, `python` or C++ compiler), `npm ci` skips it instead of failing, the app still builds, and the libSQL driver works as usual; only selecting the better-sqlite3 driver then fails, with a message that says so. `drizzle-orm` is in `serverExternalPackages` in `next.config.ts` for this reason: it keeps the optional module out of the bundle. Local development, `npm test` and the E2E suite all need it installed.
+
 Two rules keep the code portable across the three: every query is awaited, and nothing uses `db.transaction()` (its callback is synchronous on better-sqlite3 and it is not available on D1).
 
 ### Migrations

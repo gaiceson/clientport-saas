@@ -56,15 +56,42 @@ export function sqliteFilePath(url: string): string {
   return path === ":memory:" ? path : resolve(path);
 }
 
+type SqliteDriver = typeof import("drizzle-orm/better-sqlite3");
+
+/**
+ * Opens a SQLite file through better-sqlite3.
+ *
+ * better-sqlite3 is a native addon and an optional dependency: `npm ci` skips
+ * it when it cannot be compiled, so hosts that use libSQL or D1 still install
+ * and build. It is only ever reached through `drizzle-orm/better-sqlite3`,
+ * which next.config.ts keeps out of the bundle, so nothing resolves it until
+ * this function runs. If it is missing, say what to do about it.
+ */
+export async function openBetterSqlite(path: string, importer: () => Promise<SqliteDriver> = () => import("drizzle-orm/better-sqlite3")) {
+  try {
+    const { drizzle } = await importer();
+    return drizzle(path, { schema });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // Matched on the text, not `error.code`: the bundler's runtime re-wraps Node's
+    // ERR_MODULE_NOT_FOUND in a plain Error ("Failed to load external module ...").
+    const notInstalled = /Cannot find (package|module) 'better-sqlite3'/.test(message);
+    const notCompiled = message.includes("Could not locate the bindings file");
+    if (!notInstalled && !notCompiled) throw error;
+    throw new Error(
+      "better-sqlite3 is not installed. Use DB_DRIVER=libsql or DB_DRIVER=d1, or run `npm ci` in an environment with a build toolchain (make, python, a C++ compiler).",
+      { cause: error },
+    );
+  }
+}
+
 export async function createBetterSqliteDb(url: string): Promise<Db> {
-  const { default: Database } = await import("better-sqlite3");
-  const { drizzle } = await import("drizzle-orm/better-sqlite3");
   const path = sqliteFilePath(url);
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const sqlite = new Database(path);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  return drizzle(sqlite, { schema }) as unknown as Db;
+  const db = await openBetterSqlite(path);
+  db.$client.pragma("journal_mode = WAL");
+  db.$client.pragma("foreign_keys = ON");
+  return db as unknown as Db;
 }
 
 export async function createLibsqlDb(url: string, authToken?: string): Promise<Db> {

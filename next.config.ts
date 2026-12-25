@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   // `use cache`, so this flag can be turned off if a deployment adapter does not support it yet.
   cacheComponents: true,
   partialPrefetching: true,
+  // Loaded by Node at runtime instead of being bundled. drizzle-orm/better-sqlite3 imports the
+  // optional native better-sqlite3 package; bundling it would make the build fail wherever that
+  // package could not be installed, even when the deployment uses libSQL.
+  serverExternalPackages: ["drizzle-orm"],
   experimental: {
     serverActions: {
       // Client file uploads go through a server action. 10 MB per file plus multipart overhead.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveDriver } from "@/db";
+import { openBetterSqlite, resolveDriver } from "@/db";
 import { register } from "@/instrumentation";
 import { validateEnv } from "@/lib/env";
 
@@ -27,6 +27,48 @@ describe("database driver guard rails", () => {
     expect(resolveDriver({ DATABASE_URL: "http://127.0.0.1:8080" })).toBe("libsql");
     expect(resolveDriver({ DATABASE_URL: "http://localhost:8080" })).toBe("libsql");
     expect(() => resolveDriver({ DATABASE_URL: "http://localhost.evil.example" })).toThrow(/DATABASE_AUTH_TOKEN/);
+  });
+});
+
+describe("optional better-sqlite3", () => {
+  it("opens a database when the module is installed", async () => {
+    const db = await openBetterSqlite(":memory:");
+    expect(db.$client.prepare("select 1 as one").get()).toEqual({ one: 1 });
+    db.$client.close();
+  });
+
+  it("explains what to do when the module is missing", async () => {
+    const errors = [
+      // Node resolving the import itself (tsx scripts, Vitest).
+      Object.assign(new Error("Cannot find package 'better-sqlite3' imported from /app/node_modules/drizzle-orm/better-sqlite3/driver.js"), {
+        code: "ERR_MODULE_NOT_FOUND",
+      }),
+      Object.assign(new Error("Cannot find module 'better-sqlite3'\nRequire stack:\n- driver.cjs"), { code: "MODULE_NOT_FOUND" }),
+      // What `next start` actually throws: the bundler's runtime wraps the Node error and drops its code.
+      new Error(
+        "Failed to load external module drizzle-orm-4d62399e06797e94/better-sqlite3: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'better-sqlite3' imported from /app/node_modules/drizzle-orm/better-sqlite3/driver.js",
+      ),
+    ];
+    for (const error of errors) {
+      const failed = openBetterSqlite(":memory:", () => Promise.reject(error));
+      await expect(failed).rejects.toThrow(/better-sqlite3 is not installed\. Use DB_DRIVER=libsql or DB_DRIVER=d1, or run `npm ci`/);
+      await expect(failed).rejects.toMatchObject({ cause: error });
+    }
+  });
+
+  it("gives the same advice when the native binding was never compiled", async () => {
+    const unbuilt = async () => ({
+      drizzle: () => {
+        throw new Error("Could not locate the bindings file. Tried: build/Release/better_sqlite3.node");
+      },
+    });
+    await expect(openBetterSqlite(":memory:", unbuilt as never)).rejects.toThrow(/better-sqlite3 is not installed/);
+  });
+
+  it("does not disguise other failures", async () => {
+    const otherModule = () => Promise.reject(Object.assign(new Error("Cannot find package 'drizzle-orm'"), { code: "ERR_MODULE_NOT_FOUND" }));
+    await expect(openBetterSqlite(":memory:", otherModule)).rejects.toThrow(/Cannot find package 'drizzle-orm'/);
+    await expect(openBetterSqlite("/no/such/dir/x.db")).rejects.toThrow(/directory does not exist/);
   });
 });
 
