@@ -262,6 +262,7 @@ export const en = {
   "errors.invalidInput": "Fill in the required fields.",
   "errors.emailTaken": "An account with this email already exists. Log in instead.",
   "errors.invalidCredentials": "Email or password is incorrect.",
+  "errors.tooManyAttempts": "Too many attempts. Try again in {minutes} min.",
   "errors.weakPassword": "Use a password with at least 8 characters.",
   "errors.invalidEmail": "Enter a valid email address.",
   "errors.invalidUrl": "Enter a full link starting with https://.",

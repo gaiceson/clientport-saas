@@ -73,7 +73,7 @@ npx playwright install chromium   # once
 npm run test:e2e                  # 4 end-to-end scenarios
 ```
 
-**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions, milestone approval, invoices, tenant isolation, webhook signatures for all three providers, event handling and idempotency, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
+**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
 
 **End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan, link reissue, Agency branding, and the language toggle.
 
@@ -159,6 +159,10 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 - **Uploads** are limited to 10 MB per file, 3 files per checklist item (a new upload replaces the oldest, in the table and in storage), and 50 files or 200 MB per project, after which uploads are refused. They are stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
 - **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
 - **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored.
+- **Login and signup are throttled** with fixed-window counters in the `rate_limits` table, so the limit holds across instances: 10 login attempts per email and 30 per address every 15 minutes (a successful login clears the email's counter), and 5 signups per address per hour. Over the limit the form answers "Too many attempts".
+  - The address is the first entry of `X-Forwarded-For`. Deploy behind a proxy or platform that sets that header itself (Vercel, Cloudflare, nginx with `proxy_set_header X-Forwarded-For $remote_addr`); if clients can reach the app directly and send their own header, the per-address limits can be sidestepped and only the per-email limit holds.
+  - The per-email limit means someone who knows an admin's email can keep that login locked by failing on purpose. There is no CAPTCHA or email-based unlock.
+- **The billing webhook** rejects bodies over 1 MB with `413 {"error":"payload_too_large"}` before verifying anything, checking the declared `Content-Length` first and the bytes actually read second.
 
 ## Deploying
 
@@ -216,6 +220,7 @@ tests/unit, tests/e2e    Vitest and Playwright
 - File storage is the local disk or an S3-compatible bucket (`src/lib/storage.ts`). The S3 driver is tested with the real AWS SDK against a local stub server, not against AWS or R2 themselves; upload a file once after deploying. Files are proxied through the app in both directions (no presigned URLs), so the host's request-body limit caps upload size.
 - Upload limits are fixed constants in `src/lib/storage.ts` (10 MB per file, 3 files per item, 50 files and 200 MB per project), not per-plan settings. There is no virus scanning and no file-type allowlist; files are only ever served back as downloads. Two uploads arriving at the same instant can each pass the project check, so the ceilings can be overshot by one request's worth.
 - The D1 driver and the webhook signature checks have not been exercised against the real services (see above).
-- No email is sent: the agency copies the portal link and shares it. There is no password reset and no rate limiting on login.
+- No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset.
+- Portal links are not rate limited. The token is 256 bits, so guessing is not the concern; request volume from someone who holds a link is bounded only by the upload ceilings.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.
 - The agency logo is a URL to an image hosted elsewhere, not an upload.

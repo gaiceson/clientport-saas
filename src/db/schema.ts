@@ -220,6 +220,16 @@ export const billingEvents = sqliteTable(
   (t) => [uniqueIndex("billing_events_provider_event_unique").on(t.provider, t.eventId)],
 );
 
+/**
+ * Fixed-window counters for throttling logins and signups. Kept in the database
+ * so the limit holds across serverless instances. `resetAt` is epoch milliseconds.
+ */
+export const rateLimits = sqliteTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: integer("reset_at").notNull(),
+});
+
 export type Agency = typeof agencies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Client = typeof clients.$inferSelect;

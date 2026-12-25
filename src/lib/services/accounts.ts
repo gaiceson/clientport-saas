@@ -4,6 +4,7 @@ import type { Db } from "@/db";
 import { agencies, sessions, users, type Agency, type User } from "@/db/schema";
 import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from "@/lib/auth/password";
 import { hasCustomBranding } from "@/lib/plans";
+import { consume, resetLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { isEmail, isHexColor, safeHttpUrl } from "@/lib/validation";
 import { ServiceError } from "./errors";
 
@@ -11,14 +12,29 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function createAccount(
-  db: Db,
-  input: { agencyName: string; name: string; email: string; password: string },
-): Promise<{ agency: Agency; user: User }> {
+/** Attempts allowed per window. Login is limited per email and per address, signup per address. */
+export const LOGIN_LIMIT = { perEmail: 10, perIp: 30, windowSeconds: 15 * 60 };
+export const SIGNUP_LIMIT = { perIp: 5, windowSeconds: 60 * 60 };
+
+function assertAllowed(now: Date, ...attempts: RateLimitResult[]): void {
+  const blocked = attempts.filter((attempt) => !attempt.allowed);
+  if (!blocked.length) return;
+  const resetAt = Math.max(...blocked.map((attempt) => attempt.resetAt.getTime()));
+  throw new ServiceError("tooManyAttempts", { minutes: Math.max(1, Math.ceil((resetAt - now.getTime()) / 60_000)) });
+}
+
+type AccountInput = { agencyName: string; name: string; email: string; password: string };
+
+function validateAccountInput(input: AccountInput): string {
   const email = input.email.trim().toLowerCase();
   if (!input.agencyName.trim() || !input.name.trim()) throw new ServiceError("invalidInput");
   if (!isEmail(email)) throw new ServiceError("invalidEmail");
   if (input.password.length < MIN_PASSWORD_LENGTH) throw new ServiceError("weakPassword");
+  return email;
+}
+
+export async function createAccount(db: Db, input: AccountInput): Promise<{ agency: Agency; user: User }> {
+  const email = validateAccountInput(input);
 
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (existing) throw new ServiceError("emailTaken");
@@ -35,6 +51,32 @@ export async function authenticate(db: Db, email: string, password: string): Pro
   const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
   // Same error for unknown email and wrong password, so the form does not reveal which accounts exist.
   if (!user || !(await verifyPassword(password, user.passwordHash))) throw new ServiceError("invalidCredentials");
+  return user;
+}
+
+/**
+ * Public signup. Throttled per address, counting only submissions that got past
+ * validation, so typos in the form do not use up the allowance.
+ */
+export async function signup(db: Db, input: AccountInput & { ip: string }, now: Date = new Date()): Promise<{ agency: Agency; user: User }> {
+  validateAccountInput(input);
+  assertAllowed(now, await consume(db, `signup:ip:${input.ip}`, SIGNUP_LIMIT.perIp, SIGNUP_LIMIT.windowSeconds, now));
+  return createAccount(db, input);
+}
+
+/**
+ * Password login with brute-force protection. Every attempt counts against the
+ * email and the address; a successful login clears the email's counter.
+ */
+export async function login(db: Db, input: { email: string; password: string; ip: string }, now: Date = new Date()): Promise<User> {
+  const emailKey = `login:${input.email.trim().toLowerCase()}`;
+  assertAllowed(
+    now,
+    await consume(db, `login:ip:${input.ip}`, LOGIN_LIMIT.perIp, LOGIN_LIMIT.windowSeconds, now),
+    await consume(db, emailKey, LOGIN_LIMIT.perEmail, LOGIN_LIMIT.windowSeconds, now),
+  );
+  const user = await authenticate(db, input.email, input.password);
+  await resetLimit(db, emailKey);
   return user;
 }
 

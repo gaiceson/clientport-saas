@@ -261,6 +261,7 @@ export const ko: Record<MessageKey, string> = {
   "errors.planLimit": "현재 플랜은 활성 포털 {limit}개까지 가능하며 모두 사용 중입니다. 프로젝트를 보관하거나 플랜을 업그레이드하세요.",
   "errors.invalidInput": "필수 항목을 입력하세요.",
   "errors.emailTaken": "이 이메일로 가입된 계정이 있습니다. 로그인하세요.",
+  "errors.tooManyAttempts": "시도 횟수가 너무 많습니다. {minutes}분 후 다시 시도하세요.",
   "errors.invalidCredentials": "이메일 또는 비밀번호가 올바르지 않습니다.",
   "errors.weakPassword": "비밀번호는 8자 이상이어야 합니다.",
   "errors.invalidEmail": "올바른 이메일 주소를 입력하세요.",

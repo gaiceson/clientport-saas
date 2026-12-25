@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { normalizeBillingEvent } from "@/lib/billing/events";
 import { detectProvider, verifyWebhook, WEBHOOK_SECRET_ENV } from "@/lib/billing/signature";
+import { MAX_WEBHOOK_BODY_BYTES, readTextBody } from "@/lib/http";
 import { applyBillingEvent } from "@/lib/services/billing";
 
 /**
@@ -11,7 +12,9 @@ import { applyBillingEvent } from "@/lib/services/billing";
  */
 export async function POST(request: Request): Promise<Response> {
   // The signature covers the exact bytes sent, so read the raw body before any parsing.
-  const body = await request.text();
+  // The endpoint is public and unauthenticated until that check, hence the size cap.
+  const body = await readTextBody(request, MAX_WEBHOOK_BODY_BYTES);
+  if (body === null) return Response.json({ error: "payload_too_large" }, { status: 413 });
   const provider = detectProvider(request.headers, new URL(request.url).searchParams.get("provider"));
   if (!provider) return Response.json({ error: "unknown_provider" }, { status: 400 });
 
