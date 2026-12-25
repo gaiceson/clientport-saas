@@ -73,6 +73,8 @@ npx playwright install chromium   # once
 npm run test:e2e                  # end-to-end scenarios
 ```
 
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request to `master`, on Node 22: one job for `npm ci`, typecheck, lint, unit tests and the production build, and a second job that installs Chromium and runs the Playwright suite. Neither job needs secrets.
+
 **Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
 
 **End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan, link reissue, Agency branding, and the language toggle.
@@ -223,6 +225,7 @@ src/lib/                 plans, progress, portal links, templates, validation, i
 src/lib/services/        database operations: accounts, projects, portal, billing
 src/proxy.ts             redirects signed-out visitors away from /dashboard
 tests/unit, tests/e2e    Vitest and Playwright
+.github/workflows/       CI
 ```
 
 ## Limitations
