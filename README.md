@@ -68,7 +68,7 @@ Log in at `/login` with the seeded account, or create a new agency at `/signup`.
 ## Tests
 
 ```bash
-npm test                          # 114 unit tests
+npm test                          # unit tests
 npx playwright install chromium   # once
 npm run test:e2e                  # 4 end-to-end scenarios
 ```
@@ -152,7 +152,7 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 - **Portal links** carry a 256-bit random token. The token is checked on every page load, form submission and file download, so revoking, reissuing or expiring a link takes effect on the next request. Portal pages send `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`.
 - **Tokens are stored as issued**, not hashed, so the dashboard can show the link again. Anyone with read access to the database can open portals.
 - **Tenant isolation**: every dashboard query and mutation is scoped to the signed-in user's agency; every portal mutation is scoped to the project the token resolves to.
-- **Uploads** are limited to 10 MB, stored under a server-generated key, and always served as `application/octet-stream` attachments.
+- **Uploads** are limited to 10 MB, stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
 - **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
 - **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored.
 
@@ -160,9 +160,11 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 
 The app needs a Node.js runtime, a database, and somewhere to keep uploaded files.
 
-**A Node server with a disk** (VPS, Fly.io, Railway, Render): keep the defaults. Point `DATABASE_URL` and `UPLOAD_DIR` at a persistent volume, run `npm run db:migrate`, then `npm run build && npm start`.
+**A Node server with a disk** (VPS, Fly.io, Railway, Render): keep the defaults (`STORAGE_DRIVER=local`). Point `DATABASE_URL` and `UPLOAD_DIR` at a persistent volume, run `npm run db:migrate`, then `npm run build && npm start`.
 
-**Serverless Node (for example Vercel) with Turso**: set `DB_DRIVER=libsql`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, and run `npm run db:migrate` against the production database from CI or your machine. Serverless filesystems are not persistent, so file uploads need an object-storage implementation first (see Limitations).
+**Serverless Node (for example Vercel) with Turso**: set `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, and run `npm run db:migrate` against the production database from CI or your machine. `STORAGE_DRIVER=s3` is required here: a serverless filesystem is discarded between requests, so files written by the local driver are lost. Create a private bucket (AWS S3 or Cloudflare R2) and set `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, plus `S3_ENDPOINT` for R2.
+
+Uploads travel through a server action, so the host's request-body limit applies before the app's 10 MB limit does. Vercel Functions cap request bodies at 4.5 MB; larger files are rejected by the platform there.
 
 **Cloudflare Workers with D1**: set `DB_DRIVER=d1` and bind the database as `DB`. The D1 code path reads the binding from the request context that the OpenNext Cloudflare adapter provides. This path is implemented but has not been run in this repo, and uploads need an R2 implementation of `FileStorage`. If the adapter does not support Cache Components, set `cacheComponents: false` in `next.config.ts`; the app does not use `use cache`, so it runs the same way.
 
@@ -177,8 +179,12 @@ In every case set `APP_URL` to the public `https://` origin.
 | `DATABASE_URL` | No | `file:` path or `libsql://` URL. Default `file:./.data/clientport.db` |
 | `DATABASE_AUTH_TOKEN` | libSQL | Turso auth token |
 | `D1_BINDING` | No | D1 binding name. Default `DB` |
-| `STORAGE_DRIVER` | No | Only `local` is implemented |
-| `UPLOAD_DIR` | No | Where uploads are written. Default `./.data/uploads` |
+| `STORAGE_DRIVER` | Serverless | `local` (default) or `s3`. Use `s3` wherever the filesystem does not persist |
+| `UPLOAD_DIR` | No | `local` driver: where uploads are written. Default `./.data/uploads` |
+| `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `s3` driver | Bucket and credentials. The app fails with the missing names if any is unset |
+| `S3_ENDPOINT` | R2, MinIO | Custom endpoint, e.g. `https://<account-id>.r2.cloudflarestorage.com`. Empty for AWS |
+| `S3_REGION` | No | Default `auto` (R2). For AWS, the bucket's region |
+| `S3_FORCE_PATH_STYLE` | No | `true` for stores without per-bucket hostnames (MinIO) |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AGENCY_NAME` | For `db:seed` | Admin account created by the seed script |
 | `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted checkout pages behind the Upgrade buttons |
 | `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY` | For Stripe | Webhook signing secret and price ids |
@@ -203,7 +209,7 @@ tests/unit, tests/e2e    Vitest and Playwright
 
 ## Limitations
 
-- File storage is local disk only. `src/lib/storage.ts` defines the `FileStorage` interface that an S3 or R2 implementation would fill in.
+- File storage is the local disk or an S3-compatible bucket (`src/lib/storage.ts`). The S3 driver is tested with the real AWS SDK against a local stub server, not against AWS or R2 themselves; upload a file once after deploying. Files are proxied through the app in both directions (no presigned URLs), so the host's request-body limit caps upload size.
 - The D1 driver and the webhook signature checks have not been exercised against the real services (see above).
 - No email is sent: the agency copies the portal link and shares it. There is no password reset and no rate limiting on login.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.

@@ -1,9 +1,13 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
+import type { S3Client } from "@aws-sdk/client-s3";
+
+type Env = Record<string, string | undefined>;
 
 /**
- * Where uploaded client files live. The app only talks to this interface, so
- * swapping the local disk for R2 or S3 means adding one implementation here.
+ * Where uploaded client files live. The app only talks to this interface:
+ * the local disk for a single server, S3-compatible object storage (AWS S3,
+ * Cloudflare R2, MinIO) anywhere the filesystem does not persist.
  */
 export interface FileStorage {
   put(key: string, data: Uint8Array): Promise<void>;
@@ -47,12 +51,102 @@ export class LocalFileStorage implements FileStorage {
   }
 }
 
-export function getStorage(env: Record<string, string | undefined> = process.env): FileStorage {
-  const driver = env.STORAGE_DRIVER ?? "local";
-  if (driver !== "local") {
-    throw new Error(`STORAGE_DRIVER "${driver}" is not implemented. Add a FileStorage implementation in src/lib/storage.ts.`);
+export type S3Config = {
+  bucket: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  endpoint?: string;
+  forcePathStyle: boolean;
+};
+
+/** Reads the S3_* variables and names every required one that is missing. */
+export function s3ConfigFromEnv(env: Env = process.env): S3Config {
+  const required = ["S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+  const missing = required.filter((name) => !env[name]?.trim());
+  if (missing.length) throw new Error(`STORAGE_DRIVER=s3 needs ${missing.join(", ")}.`);
+  return {
+    bucket: env.S3_BUCKET!.trim(),
+    region: env.S3_REGION?.trim() || "auto",
+    accessKeyId: env.S3_ACCESS_KEY_ID!.trim(),
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY!.trim(),
+    endpoint: env.S3_ENDPOINT?.trim() || undefined,
+    forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
+  };
+}
+
+type S3Sender = Pick<S3Client, "send">;
+
+/**
+ * S3-compatible object storage. The SDK is loaded on first use, so deployments
+ * on the local driver never pay for it. Pass `client` to substitute a fake in tests.
+ */
+export class S3FileStorage implements FileStorage {
+  private client: S3Sender | undefined;
+
+  constructor(
+    private readonly config: S3Config,
+    client?: S3Sender,
+  ) {
+    this.client = client;
   }
-  return new LocalFileStorage(env.UPLOAD_DIR ?? "./.data/uploads");
+
+  private async sdk() {
+    const sdk = await import("@aws-sdk/client-s3");
+    this.client ??= new sdk.S3Client({
+      region: this.config.region,
+      endpoint: this.config.endpoint,
+      forcePathStyle: this.config.forcePathStyle,
+      credentials: { accessKeyId: this.config.accessKeyId, secretAccessKey: this.config.secretAccessKey },
+      // Only send and verify checksums when the operation requires them; several
+      // S3-compatible stores reject the optional ones newer SDK versions add by default.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
+    return { sdk, client: this.client };
+  }
+
+  async put(key: string, data: Uint8Array): Promise<void> {
+    const { sdk, client } = await this.sdk();
+    await client.send(
+      new sdk.PutObjectCommand({ Bucket: this.config.bucket, Key: key, Body: data, ContentType: "application/octet-stream" }),
+    );
+  }
+
+  async get(key: string): Promise<Uint8Array | null> {
+    const { sdk, client } = await this.sdk();
+    try {
+      const result = await client.send(new sdk.GetObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      return result.Body ? await result.Body.transformToByteArray() : null;
+    } catch (error) {
+      const { name, $metadata } = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (name === "NoSuchKey" || name === "NotFound" || $metadata?.httpStatusCode === 404) return null;
+      throw error;
+    }
+  }
+
+  /** S3 answers 204 whether or not the object existed, so deleting a missing key succeeds. */
+  async delete(key: string): Promise<void> {
+    const { sdk, client } = await this.sdk();
+    await client.send(new sdk.DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }));
+  }
+}
+
+export const STORAGE_DRIVERS = ["local", "s3"] as const;
+
+const globalForStorage = globalThis as { __clientportS3?: { key: string; storage: S3FileStorage } };
+
+export function getStorage(env: Env = process.env): FileStorage {
+  const driver = env.STORAGE_DRIVER?.trim() || "local";
+  if (driver === "local") return new LocalFileStorage(env.UPLOAD_DIR ?? "./.data/uploads");
+  if (driver === "s3") {
+    const config = s3ConfigFromEnv(env);
+    // One client per process: it holds the connection pool.
+    const key = JSON.stringify(config);
+    if (globalForStorage.__clientportS3?.key !== key) globalForStorage.__clientportS3 = { key, storage: new S3FileStorage(config) };
+    return globalForStorage.__clientportS3.storage;
+  }
+  throw new Error(`Unknown STORAGE_DRIVER "${driver}". Use one of: ${STORAGE_DRIVERS.join(", ")}.`);
 }
 
 /** Keeps a client-supplied file name displayable and safe to put in a Content-Disposition header. */

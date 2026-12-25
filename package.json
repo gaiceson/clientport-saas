@@ -17,6 +17,7 @@
     "e2e:serve": "tsx scripts/e2e-prepare.ts && next build && next start -p 3100"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@libsql/client": "^0.18.0",
     "better-sqlite3": "^13.2.0",
