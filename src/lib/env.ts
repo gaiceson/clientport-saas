@@ -4,6 +4,24 @@ import { resolveStorageDriver, s3ConfigFromEnv } from "@/lib/storage";
 type Env = Record<string, string | undefined>;
 
 /**
+ * Public origin that portal links are built from. In production only APP_URL
+ * counts: the Host and X-Forwarded-Host headers are chosen by whoever sends the
+ * request, so deriving a link from them would let a crafted request put an
+ * attacker's domain in a link the agency then sends to its client. Outside
+ * production the request's host is a convenient fallback.
+ */
+export function resolveBaseUrl(env: Env, requestHeaders: Pick<Headers, "get"> | null): string {
+  const configured = env.APP_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  if (env.NODE_ENV === "production" || !requestHeaders) {
+    throw new Error("APP_URL is not set. Set it to the public https:// origin of the app; portal links are built from it.");
+  }
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${protocol}://${host}`;
+}
+
+/**
  * Checks the configuration once at startup, so a missing or contradictory
  * variable stops the server with every problem listed instead of surfacing as
  * a failed request later. Returns warnings for settings that work but are

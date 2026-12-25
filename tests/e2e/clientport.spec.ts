@@ -340,6 +340,21 @@ test("an unknown portal token shows an unavailable page, not an error", async ({
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
 });
 
+test("responses carry the security headers", async ({ request }) => {
+  const page = (await request.get("/login")).headers();
+  expect(page["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains");
+  expect(page["content-security-policy"]).toBe("frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+  expect(page["x-frame-options"]).toBe("DENY");
+  expect(page["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+
+  // An API route: same baseline, plus never a referrer and never indexed.
+  const api = await request.get("/api/files/does-not-exist");
+  expect(api.status()).toBe(404);
+  expect(api.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(api.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(api.headers()["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains");
+});
+
 test("a new agency can sign up, starts on Free, and can switch the dashboard to Korean", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("One link where your client");

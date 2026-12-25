@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import type { Agency, User } from "@/db/schema";
+import { resolveBaseUrl } from "@/lib/env";
 import { createSession, deleteSession, getSessionUser } from "@/lib/services/accounts";
 
 export const SESSION_COOKIE = "cp_session";
@@ -46,11 +47,7 @@ export async function endSession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-/** Public origin used to build portal links. APP_URL wins; otherwise the request's own host. */
+/** Public origin used to build portal links: APP_URL, or in development the request's own host. */
 export async function getBaseUrl(): Promise<string> {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${protocol}://${host}`;
+  return resolveBaseUrl(process.env, process.env.APP_URL?.trim() ? null : await headers());
 }

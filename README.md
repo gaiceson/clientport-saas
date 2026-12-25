@@ -70,7 +70,7 @@ Log in at `/login` with the seeded account, or create a new agency at `/signup`.
 ```bash
 npm test                          # unit tests
 npx playwright install chromium   # once
-npm run test:e2e                  # 4 end-to-end scenarios
+npm run test:e2e                  # end-to-end scenarios
 ```
 
 **Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
@@ -160,7 +160,9 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 - **Tenant isolation**: every dashboard query and mutation is scoped to the signed-in user's agency; every portal mutation is scoped to the project the token resolves to.
 - **Uploads** are limited to 10 MB per file, 3 files per checklist item (a new upload replaces the oldest, in the table and in storage), and 50 files or 200 MB per project, after which uploads are refused. They are stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
 - **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
-- **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored.
+- **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored. The cookie is marked Secure in production unless `APP_URL` is `http://`.
+- **`APP_URL` must be your `https://` origin in production.** Portal links are built from it and from nothing else: the `Host` and `X-Forwarded-Host` headers are set by the sender, so they are never used for links in production. Without `APP_URL` the server does not start, and `getBaseUrl()` throws rather than fall back to a header.
+- **Response headers** (`next.config.ts`): `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` on every route; `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` on `/p/*` and `/api/*`. The CSP does not restrict scripts or styles. `includeSubDomains` applies HSTS to every subdomain of the host you serve from; drop it in `next.config.ts` if some of them are http-only.
 - **Login and signup are throttled** with fixed-window counters in the `rate_limits` table, so the limit holds across instances: 10 login attempts per email and 30 per address every 15 minutes (a successful login clears the email's counter), and 5 signups per address per hour. Over the limit the form answers "Too many attempts".
   - The address is the first entry of `X-Forwarded-For`. Deploy behind a proxy or platform that sets that header itself (Vercel, Cloudflare, nginx with `proxy_set_header X-Forwarded-For $remote_addr`); if clients can reach the app directly and send their own header, the per-address limits can be sidestepped and only the per-email limit holds.
   - The per-email limit means someone who knows an admin's email can keep that login locked by failing on purpose. There is no CAPTCHA or email-based unlock.

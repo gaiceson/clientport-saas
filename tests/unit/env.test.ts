@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openBetterSqlite, resolveDriver } from "@/db";
 import { register } from "@/instrumentation";
-import { validateEnv } from "@/lib/env";
+import { resolveBaseUrl, validateEnv } from "@/lib/env";
+import nextConfig from "../../next.config";
 
 const turso = { DATABASE_URL: "libsql://clientport-acme.turso.io" };
 const production = { NODE_ENV: "production", APP_URL: "https://portal.example.com" };
@@ -133,6 +134,48 @@ describe("validateEnv", () => {
     expect(warnings).toHaveLength(2);
     expect(warnings.join(" ")).toMatch(/Turso/);
     expect(warnings.join(" ")).toMatch(/STORAGE_DRIVER=s3/);
+  });
+});
+
+describe("base URL for portal links", () => {
+  const spoofed = new Headers({ host: "evil.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" });
+
+  it("uses APP_URL and ignores the request's host headers", () => {
+    expect(resolveBaseUrl({ NODE_ENV: "production", APP_URL: "https://portal.example.com/" }, spoofed)).toBe("https://portal.example.com");
+    expect(resolveBaseUrl({ APP_URL: " https://portal.example.com " }, null)).toBe("https://portal.example.com");
+  });
+
+  it("refuses to build a link from request headers in production", () => {
+    expect(() => resolveBaseUrl({ NODE_ENV: "production" }, spoofed)).toThrow(/APP_URL is not set/);
+    expect(() => resolveBaseUrl({ NODE_ENV: "production", APP_URL: "  " }, spoofed)).toThrow(/APP_URL is not set/);
+  });
+
+  it("falls back to the request's host outside production", () => {
+    expect(resolveBaseUrl({ NODE_ENV: "development" }, new Headers({ host: "localhost:3000" }))).toBe("http://localhost:3000");
+    expect(resolveBaseUrl({}, new Headers({ host: "preview.example.dev" }))).toBe("https://preview.example.dev");
+  });
+});
+
+describe("security headers", () => {
+  const headersFor = async (source: string) => {
+    const rules = await nextConfig.headers!();
+    return Object.fromEntries(rules.find((rule) => rule.source === source)?.headers.map((header) => [header.key, header.value]) ?? []);
+  };
+
+  it("sends HSTS, a framing/plugin/base CSP and the existing hardening headers on every route", async () => {
+    expect(await headersFor("/:path*")).toEqual({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+      "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    });
+  });
+
+  it("keeps portal pages and API routes out of referrers and search indexes", async () => {
+    const strict = { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
+    expect(await headersFor("/p/:path*")).toEqual(strict);
+    expect(await headersFor("/api/:path*")).toEqual(strict);
   });
 });
 
