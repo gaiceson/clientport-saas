@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { SiteFooter } from "@/components/SiteFooter";
 import { LocaleScope, LocaleToggle, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
@@ -135,9 +136,7 @@ async function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto max-w-6xl px-6 py-6 text-[13px] text-muted">© 2026 ClientPort</div>
-      </footer>
+      <SiteFooter locale={locale} t={t} />
     </LocaleScope>
   );
 }

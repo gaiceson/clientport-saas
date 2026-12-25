@@ -59,6 +59,18 @@ export const en = {
   "auth.signup.noRecovery": "There is no email verification or password reset yet, so keep this password somewhere safe.",
   "auth.signup.closed": "Signup is closed on this site. Ask the site owner for an account.",
 
+  "legal.nav": "Legal",
+  "legal.terms": "Terms of Service",
+  "legal.privacy": "Privacy Policy",
+  "legal.refund": "Refund Policy",
+  "legal.updated": "Last updated: {date}",
+  "legal.business.title": "Business information",
+  "legal.business.name": "Business name",
+  "legal.business.representative": "Representative",
+  "legal.business.registration": "Business registration no.",
+  "legal.business.address": "Address",
+  "legal.business.email": "Contact email",
+
   "dash.title": "Projects",
   "dash.newProject": "New project",
   "dash.stat.active": "Active projects",

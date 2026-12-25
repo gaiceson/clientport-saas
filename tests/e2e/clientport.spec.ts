@@ -267,6 +267,7 @@ test("admin creates a project, the client completes onboarding and approves, and
     await expect(page.getByTestId("current-plan")).toHaveText("Pro");
     await expect(page.getByTestId("portal-usage")).toHaveText("1 of 15 active portals in use");
     await expect(page.getByRole("link", { name: "Manage or cancel subscription" })).toHaveAttribute("href", SERVER_ENV.BILLING_PORTAL_URL);
+    await expect(page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Refund Policy" })).toHaveAttribute("href", "/refund");
   });
 
   await test.step("on Pro the second project is created", async () => {
@@ -341,6 +342,55 @@ test("an unknown portal token shows an unavailable page, not an error", async ({
   await expect(page.getByTestId("portal-unavailable")).toHaveAttribute("data-reason", "not_found");
   expect(response?.headers()["x-robots-tag"]).toContain("noindex");
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+});
+
+test("terms, privacy and refund pages are public and linked from the landing, login and signup pages", async ({ page, request }) => {
+  const pages = [
+    { path: "/terms", en: "Terms of Service", ko: "이용약관" },
+    { path: "/privacy", en: "Privacy Policy", ko: "개인정보처리방침" },
+    { path: "/refund", en: "Refund Policy", ko: "환불 정책" },
+  ];
+
+  // No cookies at all: each page answers 200 and is not sent to the login page.
+  for (const { path, en } of pages) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+    expect(await response.text()).toContain(en);
+  }
+
+  for (const from of ["/", "/login", "/signup"]) {
+    await page.goto(from);
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByTestId("business-info")).toContainText("HAEIN LINK (해인링크)");
+    await expect(footer.getByTestId("business-info")).toContainText("253-46-00451");
+    for (const { path, en } of pages) await expect(footer.getByRole("link", { name: en, exact: true })).toHaveAttribute("href", path);
+  }
+
+  await page.goto("/");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Refund Policy", exact: true }).click();
+  await expect(page).toHaveURL(/\/refund$/);
+  await expect(page.getByRole("heading", { name: "Refund Policy", level: 1 })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("within 7 days of the charge");
+  // The customer portal configured for the E2E server is named as the place to cancel.
+  await expect(page.getByRole("main")).toContainText(SERVER_ENV.BILLING_PORTAL_URL);
+
+  const business = page.getByRole("region", { name: "Business information" });
+  await expect(business).toContainText("Donghyun Son");
+  await expect(business).toContainText("253-46-00451");
+  await expect(business).toContainText("14F, 1404-ho, 280 Gamasan-ro, Guro-gu, Seoul, 08302, South Korea");
+  await expect(business.getByRole("link", { name: "gaiceson@gmail.com" })).toHaveAttribute("href", "mailto:gaiceson@gmail.com");
+
+  // The same pages in Korean.
+  await page.getByRole("button", { name: "KO" }).click();
+  await expect(page.getByRole("heading", { name: "환불 정책", level: 1 })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("결제일로부터 7일 이내");
+  await expect(page.getByRole("region", { name: "사업자 정보" })).toContainText("서울특별시 구로구 가마산로 280, 14층 1404호");
+  for (const { path, ko } of pages) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: ko, level: 1 })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "EN" }).click();
+  await expect(page.getByRole("heading", { name: "Refund Policy", level: 1 })).toBeVisible();
 });
 
 test("responses carry the security headers", async ({ request }) => {

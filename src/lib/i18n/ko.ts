@@ -60,6 +60,18 @@ export const ko: Record<MessageKey, string> = {
   "auth.signup.noRecovery": "아직 이메일 인증과 비밀번호 재설정 기능이 없습니다. 비밀번호를 안전한 곳에 보관하세요.",
   "auth.signup.closed": "이 사이트는 가입을 받지 않습니다. 계정이 필요하면 사이트 운영자에게 요청하세요.",
 
+  "legal.nav": "약관 및 정책",
+  "legal.terms": "이용약관",
+  "legal.privacy": "개인정보처리방침",
+  "legal.refund": "환불 정책",
+  "legal.updated": "최종 수정일: {date}",
+  "legal.business.title": "사업자 정보",
+  "legal.business.name": "상호",
+  "legal.business.representative": "대표자",
+  "legal.business.registration": "사업자등록번호",
+  "legal.business.address": "주소",
+  "legal.business.email": "문의 이메일",
+
   "dash.title": "프로젝트",
   "dash.newProject": "새 프로젝트",
   "dash.stat.active": "진행 중인 프로젝트",

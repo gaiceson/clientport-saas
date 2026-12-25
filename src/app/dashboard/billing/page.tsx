@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { LegalLinks } from "@/components/SiteFooter";
 import { PageHeader, PageLoading } from "@/components/ui";
 import { getDb } from "@/db";
 import { PLAN_TIERS, type PlanTier } from "@/db/schema";
@@ -94,6 +95,7 @@ async function Billing() {
         })}
       </div>
       <p className="mt-4 text-[13px] text-muted">{t("billing.manageHint")}</p>
+      <LegalLinks t={t} className="mt-3 text-[13px] text-muted" />
     </>
   );
 }

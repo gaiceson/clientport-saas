@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { SiteFooter } from "@/components/SiteFooter";
 import { LocaleScope, LocaleToggle, Wordmark } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/session";
 import type { Locale, Translator } from "@/lib/i18n/dictionaries";
@@ -28,6 +29,7 @@ export async function AuthShell({
         <h1 className="text-2xl font-semibold tracking-tight">{title(t)}</h1>
         <div className="panel mt-6 p-6">{children(t, locale)}</div>
       </main>
+      <SiteFooter locale={locale} t={t} />
     </LocaleScope>
   );
 }
