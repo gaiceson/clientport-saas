@@ -3,6 +3,7 @@ import { eq, lt } from "drizzle-orm";
 import type { Db } from "@/db";
 import { agencies, sessions, users, type Agency, type User } from "@/db/schema";
 import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from "@/lib/auth/password";
+import { signupAllowed } from "@/lib/env";
 import { hasCustomBranding } from "@/lib/plans";
 import { consume, resetLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { isEmail, isHexColor, safeHttpUrl } from "@/lib/validation";
@@ -55,10 +56,18 @@ export async function authenticate(db: Db, email: string, password: string): Pro
 }
 
 /**
- * Public signup. Throttled per address, counting only submissions that got past
- * validation, so typos in the form do not use up the allowance.
+ * Public signup. Refused outright when ALLOW_SIGNUP=false. Otherwise throttled
+ * per address, counting only submissions that got past validation, so typos in
+ * the form do not use up the allowance.
  */
-export async function signup(db: Db, input: AccountInput & { ip: string }, now: Date = new Date()): Promise<{ agency: Agency; user: User }> {
+export async function signup(
+  db: Db,
+  input: AccountInput & { ip: string },
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ agency: Agency; user: User }> {
+  // Checked here as well as on the page: the form action can be called without the form.
+  if (!signupAllowed(env)) throw new ServiceError("signupClosed");
   validateAccountInput(input);
   assertAllowed(now, await consume(db, `signup:ip:${input.ip}`, SIGNUP_LIMIT.perIp, SIGNUP_LIMIT.windowSeconds, now));
   return createAccount(db, input);

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openBetterSqlite, resolveDriver } from "@/db";
 import { register } from "@/instrumentation";
-import { resolveBaseUrl, validateEnv } from "@/lib/env";
+import { billingPortalUrl, resolveBaseUrl, signupAllowed, validateEnv } from "@/lib/env";
 import nextConfig from "../../next.config";
 
 const turso = { DATABASE_URL: "libsql://clientport-acme.turso.io" };
@@ -153,6 +153,36 @@ describe("base URL for portal links", () => {
   it("falls back to the request's host outside production", () => {
     expect(resolveBaseUrl({ NODE_ENV: "development" }, new Headers({ host: "localhost:3000" }))).toBe("http://localhost:3000");
     expect(resolveBaseUrl({}, new Headers({ host: "preview.example.dev" }))).toBe("https://preview.example.dev");
+  });
+});
+
+describe("subscription management link", () => {
+  const portal = "https://billing.stripe.com/p/login/test_123";
+
+  it("is never offered on the Free plan", () => {
+    expect(billingPortalUrl("free", { BILLING_PORTAL_URL: portal })).toBeNull();
+  });
+
+  it("prefers the per-plan URL and falls back to the shared one", () => {
+    const env = { BILLING_PORTAL_URL: portal, BILLING_PORTAL_URL_AGENCY: "https://polar.sh/acme/portal" };
+    expect(billingPortalUrl("pro", env)).toBe(portal);
+    expect(billingPortalUrl("agency", env)).toBe("https://polar.sh/acme/portal");
+    expect(billingPortalUrl("pro", { BILLING_PORTAL_URL_PRO: "https://creem.io/my-orders/login" })).toBe("https://creem.io/my-orders/login");
+  });
+
+  it("is absent when nothing is configured or the value is not an http(s) link", () => {
+    expect(billingPortalUrl("pro", {})).toBeNull();
+    expect(billingPortalUrl("agency", { BILLING_PORTAL_URL: "  " })).toBeNull();
+    expect(billingPortalUrl("pro", { BILLING_PORTAL_URL: "javascript:alert(1)" })).toBeNull();
+  });
+});
+
+describe("signup switch", () => {
+  it("is open by default and closed by ALLOW_SIGNUP=false", () => {
+    expect(signupAllowed({})).toBe(true);
+    expect(signupAllowed({ ALLOW_SIGNUP: "true" })).toBe(true);
+    expect(signupAllowed({ ALLOW_SIGNUP: "" })).toBe(true);
+    for (const value of ["false", "FALSE", " false ", "0", "no", "off"]) expect(signupAllowed({ ALLOW_SIGNUP: value })).toBe(false);
   });
 });
 

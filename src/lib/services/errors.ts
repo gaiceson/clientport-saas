@@ -6,6 +6,7 @@ export type ServiceErrorCode =
   | "emailTaken"
   | "invalidCredentials"
   | "tooManyAttempts"
+  | "signupClosed"
   | "weakPassword"
   | "invalidEmail"
   | "invalidUrl"

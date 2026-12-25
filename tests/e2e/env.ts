@@ -15,5 +15,6 @@ export const SERVER_ENV = {
   STRIPE_PRICE_AGENCY: "price_e2e_agency",
   CHECKOUT_URL_PRO: "https://checkout.example.test/pro",
   CHECKOUT_URL_AGENCY: "https://checkout.example.test/agency",
+  BILLING_PORTAL_URL: "https://billing.example.test/portal",
   NEXT_TELEMETRY_DISABLED: "1",
 };

@@ -226,6 +226,8 @@ test("admin creates a project, the client completes onboarding and approves, and
     await page.goto("/dashboard/billing");
     await expect(page.getByTestId("current-plan")).toHaveText("Free");
     await expect(page.getByTestId("portal-usage")).toHaveText("1 of 1 active portals in use");
+    // Nothing to manage or cancel on the Free plan.
+    await expect(page.getByRole("link", { name: "Manage or cancel subscription" })).toHaveCount(0);
 
     const upgradeHref = await page.getByRole("link", { name: "Upgrade to Pro" }).getAttribute("href");
     const checkout = new URL(upgradeHref!);
@@ -264,6 +266,7 @@ test("admin creates a project, the client completes onboarding and approves, and
     await page.reload();
     await expect(page.getByTestId("current-plan")).toHaveText("Pro");
     await expect(page.getByTestId("portal-usage")).toHaveText("1 of 15 active portals in use");
+    await expect(page.getByRole("link", { name: "Manage or cancel subscription" })).toHaveAttribute("href", SERVER_ENV.BILLING_PORTAL_URL);
   });
 
   await test.step("on Pro the second project is created", async () => {
@@ -364,6 +367,7 @@ test("a new agency can sign up, starts on Free, and can switch the dashboard to 
   await page.getByRole("textbox", { name: "Your name" }).fill("Dana");
   await page.getByRole("textbox", { name: "Work email" }).fill("dana@fresh.test");
   await page.getByLabel("Password").fill("a-long-password");
+  await expect(page.getByTestId("signup-no-recovery")).toContainText("no email verification or password reset");
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page.getByRole("heading", { name: "No projects yet" })).toBeVisible();

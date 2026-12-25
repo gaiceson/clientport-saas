@@ -4,6 +4,7 @@ import { PageHeader, PageLoading } from "@/components/ui";
 import { getDb } from "@/db";
 import { PLAN_TIERS, type PlanTier } from "@/db/schema";
 import { requireUser } from "@/lib/auth/session";
+import { billingPortalUrl } from "@/lib/env";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
 import { PLANS } from "@/lib/plans";
@@ -49,6 +50,7 @@ async function Billing() {
   const used = await countActivePortals(await getDb(), agency.id);
   const limit = PLANS[agency.planTier].portalLimit;
   const currentRank = PLAN_TIERS.indexOf(agency.planTier);
+  const manageUrl = billingPortalUrl(agency.planTier);
 
   return (
     <>
@@ -61,6 +63,17 @@ async function Billing() {
         <p className="mt-1 text-sm text-muted" data-testid="portal-usage">
           {limit === null ? t("billing.usage.unlimited", { used }) : t("billing.usage.limit", { used, limit })}
         </p>
+        {agency.planTier === "free" ? null : manageUrl ? (
+          <p className="mt-3">
+            <a href={manageUrl} className="btn-secondary" rel="noreferrer" data-testid="manage-subscription">
+              {t("billing.manage")}
+            </a>
+          </p>
+        ) : (
+          <p className="mt-3 text-[13px] text-muted" data-testid="manage-subscription-hint">
+            {t("billing.manageUnavailable")}
+          </p>
+        )}
       </section>
 
       <div className="grid gap-4 md:grid-cols-3">

@@ -57,6 +57,8 @@ export const ko: Record<MessageKey, string> = {
   "auth.login.signupLink": "계정 만들기",
   "auth.signup.haveAccount": "이미 계정이 있으신가요?",
   "auth.signup.loginLink": "로그인",
+  "auth.signup.noRecovery": "아직 이메일 인증과 비밀번호 재설정 기능이 없습니다. 비밀번호를 안전한 곳에 보관하세요.",
+  "auth.signup.closed": "이 사이트는 가입을 받지 않습니다. 계정이 필요하면 사이트 운영자에게 요청하세요.",
 
   "dash.title": "프로젝트",
   "dash.newProject": "새 프로젝트",
@@ -199,6 +201,8 @@ export const ko: Record<MessageKey, string> = {
   "billing.currentBadge": "사용 중인 플랜",
   "billing.notConfigured": "이 플랜의 결제가 아직 설정되지 않았습니다.",
   "billing.manageHint": "결제 서비스에서 확인되는 즉시 플랜 변경이 적용됩니다.",
+  "billing.manage": "구독 관리 또는 취소",
+  "billing.manageUnavailable": "구독을 변경하거나 취소하려면 결제 서비스에서 받은 영수증 이메일의 링크를 이용하세요.",
 
   "portal.tab.onboarding": "온보딩",
   "portal.tab.milestones": "마일스톤",
@@ -262,6 +266,7 @@ export const ko: Record<MessageKey, string> = {
   "errors.invalidInput": "필수 항목을 입력하세요.",
   "errors.emailTaken": "이 이메일로 가입된 계정이 있습니다. 로그인하세요.",
   "errors.tooManyAttempts": "시도 횟수가 너무 많습니다. {minutes}분 후 다시 시도하세요.",
+  "errors.signupClosed": "이 사이트는 가입을 받지 않습니다.",
   "errors.invalidCredentials": "이메일 또는 비밀번호가 올바르지 않습니다.",
   "errors.weakPassword": "비밀번호는 8자 이상이어야 합니다.",
   "errors.invalidEmail": "올바른 이메일 주소를 입력하세요.",

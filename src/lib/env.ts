@@ -1,7 +1,25 @@
 import { resolveDriver } from "@/db";
+import type { PlanTier } from "@/db/schema";
 import { resolveStorageDriver, s3ConfigFromEnv } from "@/lib/storage";
+import { safeHttpUrl } from "@/lib/validation";
 
 type Env = Record<string, string | undefined>;
+
+/** Public signup is open unless ALLOW_SIGNUP is false (also accepted: 0, no, off). Accounts then come from `npm run db:seed`. */
+export function signupAllowed(env: Env = process.env): boolean {
+  return !["false", "0", "no", "off"].includes(env.ALLOW_SIGNUP?.trim().toLowerCase() ?? "");
+}
+
+/**
+ * Where a paying agency manages or cancels its subscription: the payment
+ * provider's hosted customer portal. A per-plan URL wins over the shared one.
+ */
+export function billingPortalUrl(tier: PlanTier, env: Env = process.env): string | null {
+  if (tier === "free") return null;
+  const perPlan = tier === "pro" ? env.BILLING_PORTAL_URL_PRO : env.BILLING_PORTAL_URL_AGENCY;
+  const configured = perPlan?.trim() || env.BILLING_PORTAL_URL?.trim();
+  return configured ? safeHttpUrl(configured) : null;
+}
 
 /**
  * Public origin that portal links are built from. In production only APP_URL

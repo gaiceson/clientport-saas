@@ -56,6 +56,8 @@ export const en = {
   "auth.login.signupLink": "Create an account",
   "auth.signup.haveAccount": "Already have an account?",
   "auth.signup.loginLink": "Log in",
+  "auth.signup.noRecovery": "There is no email verification or password reset yet, so keep this password somewhere safe.",
+  "auth.signup.closed": "Signup is closed on this site. Ask the site owner for an account.",
 
   "dash.title": "Projects",
   "dash.newProject": "New project",
@@ -198,6 +200,8 @@ export const en = {
   "billing.currentBadge": "Your plan",
   "billing.notConfigured": "Checkout is not set up for this plan yet.",
   "billing.manageHint": "Plan changes apply as soon as your payment provider confirms them.",
+  "billing.manage": "Manage or cancel subscription",
+  "billing.manageUnavailable": "To change or cancel your subscription, use the link in the receipt email from your payment provider.",
 
   "portal.tab.onboarding": "Onboarding",
   "portal.tab.milestones": "Milestones",
@@ -263,6 +267,7 @@ export const en = {
   "errors.emailTaken": "An account with this email already exists. Log in instead.",
   "errors.invalidCredentials": "Email or password is incorrect.",
   "errors.tooManyAttempts": "Too many attempts. Try again in {minutes} min.",
+  "errors.signupClosed": "Signup is closed on this site.",
   "errors.weakPassword": "Use a password with at least 8 characters.",
   "errors.invalidEmail": "Enter a valid email address.",
   "errors.invalidUrl": "Enter a full link starting with https://.",

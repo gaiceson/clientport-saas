@@ -121,6 +121,16 @@ describe("signup throttling", () => {
     expect((await signup(db, { ...account(7), ip: "203.0.113.9" }, after(60 * MINUTE))).user.email).toBe("owner7@example.com");
   });
 
+  it("refuses every signup when ALLOW_SIGNUP=false, without creating anything or spending the allowance", async () => {
+    const { db } = await setup();
+    const closed = { ALLOW_SIGNUP: "false" };
+    await rejectsWith(signup(db, { ...account(0), ip: "203.0.113.9" }, start, closed), "signupClosed");
+    await rejectsWith(login(db, { email: "owner0@example.com", password: "long enough", ip: "203.0.113.9" }, start), "invalidCredentials");
+    expect((await db.select().from(rateLimits)).map((row) => row.key)).not.toContain("signup:ip:203.0.113.9");
+    // Existing accounts keep working, and reopening signup needs nothing but the flag.
+    expect((await signup(db, { ...account(0), ip: "203.0.113.9" }, start, {})).user.email).toBe("owner0@example.com");
+  });
+
   it("does not count submissions that fail validation", async () => {
     const { db } = await setup();
     for (let n = 0; n < SIGNUP_LIMIT.perIp + 3; n += 1) {

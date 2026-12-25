@@ -3,6 +3,7 @@ import Link from "next/link";
 import { loginAction } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { Field } from "@/components/ui";
+import { signupAllowed } from "@/lib/env";
 import { AuthShell } from "../auth-shell";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -21,12 +22,14 @@ export default function LoginPage() {
             </Field>
             <SubmitButton>{t("auth.login.submit")}</SubmitButton>
           </ActionForm>
-          <p className="mt-5 text-sm text-muted">
-            {t("auth.login.noAccount")}{" "}
-            <Link href="/signup" className="link">
-              {t("auth.login.signupLink")}
-            </Link>
-          </p>
+          {signupAllowed() ? (
+            <p className="mt-5 text-sm text-muted">
+              {t("auth.login.noAccount")}{" "}
+              <Link href="/signup" className="link">
+                {t("auth.login.signupLink")}
+              </Link>
+            </p>
+          ) : null}
         </>
       )}
     </AuthShell>

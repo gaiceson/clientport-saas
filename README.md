@@ -49,7 +49,7 @@ npm run db:seed      # creates the admin account from SEED_ADMIN_EMAIL / SEED_AD
 npm run dev          # http://localhost:3000
 ```
 
-Log in at `/login` with the seeded account, or create a new agency at `/signup`. New agencies start on the Free plan.
+Log in at `/login` with the seeded account, or create a new agency at `/signup` (unless `ALLOW_SIGNUP=false`). New agencies start on the Free plan.
 
 ### Scripts
 
@@ -77,7 +77,7 @@ npm run test:e2e                  # end-to-end scenarios
 
 **Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
 
-**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan, link reissue, Agency branding, and the language toggle.
+**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan and the subscription-management link that then appears, link reissue, Agency branding, the security headers on pages and API routes, signup, and the language toggle.
 
 ## Database
 
@@ -135,6 +135,8 @@ After a downgrade, existing portals keep working; new ones are blocked until the
 How an event finds its agency: our agency id is echoed back by the provider (`client_reference_id` on a Stripe checkout session, `metadata.agency_id` elsewhere). The first event stores the provider's customer and subscription ids on the agency, so later events that carry no metadata are matched by those. If no product id is configured, `metadata.plan_tier` (`pro` or `agency`) is used.
 
 An active or trialing subscription sets `plan_tier`; a deleted, revoked or expired one returns the agency to Free. Each delivery is claimed by inserting its `(provider, event id)` row into `billing_events` before anything else happens. The unique index lets one insert win, so a retried delivery, or the same delivery arriving twice at once, is applied once and the rest are answered `{"status":"duplicate"}`. If applying the event fails, the claim is removed so the provider's retry is processed.
+
+Paying agencies see a "Manage or cancel subscription" button on `/dashboard/billing` when `BILLING_PORTAL_URL` (or the per-plan `BILLING_PORTAL_URL_PRO` / `BILLING_PORTAL_URL_AGENCY`) points at the provider's hosted customer portal; without it the page tells them to use the link in the provider's receipt email. The app does not cancel subscriptions itself: the plan changes when the provider's webhook arrives.
 
 Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT_URL_AGENCY` with `?client_reference_id=<agency id>` appended, which is what Stripe Payment Links expect. For Polar or Creem, create the checkout through their API with `metadata.agency_id` set.
 
@@ -206,7 +208,9 @@ In every case `APP_URL` must be set to the public `https://` origin. A productio
 | `S3_REGION` | No | Default `auto` (R2). For AWS, the bucket's region |
 | `S3_FORCE_PATH_STYLE` | No | `true` for stores without per-bucket hostnames (MinIO) |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AGENCY_NAME` | For `db:seed` | Admin account created by the seed script |
+| `ALLOW_SIGNUP` | No | `false` closes public signup; accounts then come from `npm run db:seed`. Default open |
 | `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted checkout pages behind the Upgrade buttons |
+| `BILLING_PORTAL_URL`, `BILLING_PORTAL_URL_PRO`, `BILLING_PORTAL_URL_AGENCY` | No | Provider-hosted page where a paying agency manages or cancels its subscription. Per-plan value wins |
 | `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY` | For Stripe | Webhook signing secret and price ids |
 | `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_PRO`, `POLAR_PRODUCT_AGENCY` | For Polar | Webhook secret and product ids |
 | `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCT_PRO`, `CREEM_PRODUCT_AGENCY` | For Creem | Webhook secret and product ids |
@@ -234,7 +238,8 @@ tests/unit, tests/e2e    Vitest and Playwright
 - Upload limits are fixed constants in `src/lib/storage.ts` (10 MB per file, 3 files per item, 50 files and 200 MB per project), not per-plan settings. There is no virus scanning and no file-type allowlist; files are only ever served back as downloads. Two uploads arriving at the same instant can each pass the project check, so the ceilings can be overshot by one request's worth.
 - Cloudflare D1 is experimental: the driver is implemented but has never been run, and no Workers deployment files are included (see Deploying).
 - The webhook signature checks have not been exercised against the real providers (see above).
-- No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset.
+- No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset (the signup form says so); a lost password means a new hash written to the `users` table by hand.
+- Signup is open to anyone unless `ALLOW_SIGNUP=false`, and is protected only by the per-address rate limit. There is no CAPTCHA (Turnstile or similar) and no invite flow; with signup closed, run `npm run db:seed` with a new `SEED_ADMIN_EMAIL` for each account.
 - Portal links are not rate limited. The token is 256 bits, so guessing is not the concern; request volume from someone who holds a link is bounded only by the upload ceilings.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.
 - The agency logo is a URL to an image hosted elsewhere, not an upload.
