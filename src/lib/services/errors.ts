@@ -13,6 +13,7 @@ export type ServiceErrorCode =
   | "linkInactive"
   | "fileTooLarge"
   | "fileMissing"
+  | "uploadLimit"
   | "commentRequired"
   | "notAwaitingApproval"
   | "deliverableRequired"

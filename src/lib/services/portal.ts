@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   agencies,
@@ -16,7 +16,14 @@ import {
   type Upload,
 } from "@/db/schema";
 import { linkState, TOKEN_PATTERN } from "@/lib/portal-links";
-import { MAX_UPLOAD_BYTES, sanitizeFileName, type FileStorage } from "@/lib/storage";
+import {
+  MAX_PROJECT_UPLOAD_BYTES,
+  MAX_PROJECT_UPLOADS,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOADS_PER_ITEM,
+  sanitizeFileName,
+  type FileStorage,
+} from "@/lib/storage";
 import { ServiceError } from "./errors";
 
 export type PortalAccess =
@@ -97,6 +104,21 @@ export async function uploadItemFile(
   if (file.bytes.byteLength === 0) throw new ServiceError("fileMissing");
   if (file.bytes.byteLength > MAX_UPLOAD_BYTES) throw new ServiceError("fileTooLarge");
 
+  // Anyone holding the link can upload, so what one project may store is bounded. The item keeps
+  // its newest files; the ones this upload pushes out do not count against the project.
+  const existing = await db
+    .select({ id: uploads.id, checklistItemId: uploads.checklistItemId, size: uploads.size, storageKey: uploads.storageKey })
+    .from(uploads)
+    .where(eq(uploads.projectId, projectId))
+    .orderBy(asc(uploads.createdAt), asc(uploads.id));
+  const forItem = existing.filter((row) => row.checklistItemId === item.id);
+  const replaced = forItem.slice(0, Math.max(0, forItem.length - (MAX_UPLOADS_PER_ITEM - 1)));
+  const kept = existing.filter((row) => !replaced.includes(row));
+  const totalBytes = kept.reduce((sum, row) => sum + row.size, file.bytes.byteLength);
+  if (kept.length + 1 > MAX_PROJECT_UPLOADS || totalBytes > MAX_PROJECT_UPLOAD_BYTES) {
+    throw new ServiceError("uploadLimit", { files: MAX_PROJECT_UPLOADS, megabytes: MAX_PROJECT_UPLOAD_BYTES / (1024 * 1024) });
+  }
+
   // The key is generated here; nothing from the client ends up in the storage path.
   const storageKey = `${projectId}/${crypto.randomUUID()}`;
   await storage.put(storageKey, file.bytes);
@@ -113,6 +135,20 @@ export async function uploadItemFile(
     })
     .returning();
   await markDone(db, item.id, now);
+
+  if (replaced.length) {
+    await db.delete(uploads).where(
+      inArray(
+        uploads.id,
+        replaced.map((row) => row.id),
+      ),
+    );
+    // The rows are gone, so a failed delete only leaves an unreferenced object behind. It must not fail the upload.
+    const results = await Promise.allSettled(replaced.map((row) => storage.delete(row.storageKey)));
+    for (const result of results) {
+      if (result.status === "rejected") console.error("[uploads] could not delete a replaced file from storage", result.reason);
+    }
+  }
   return upload;
 }
 

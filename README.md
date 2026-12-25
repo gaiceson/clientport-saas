@@ -156,7 +156,7 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 - **Portal links** carry a 256-bit random token. The token is checked on every page load, form submission and file download, so revoking, reissuing or expiring a link takes effect on the next request. Portal pages send `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`.
 - **Tokens are stored as issued**, not hashed, so the dashboard can show the link again. Anyone with read access to the database can open portals.
 - **Tenant isolation**: every dashboard query and mutation is scoped to the signed-in user's agency; every portal mutation is scoped to the project the token resolves to.
-- **Uploads** are limited to 10 MB, stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
+- **Uploads** are limited to 10 MB per file, 3 files per checklist item (a new upload replaces the oldest, in the table and in storage), and 50 files or 200 MB per project, after which uploads are refused. They are stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
 - **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
 - **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored.
 
@@ -214,6 +214,7 @@ tests/unit, tests/e2e    Vitest and Playwright
 ## Limitations
 
 - File storage is the local disk or an S3-compatible bucket (`src/lib/storage.ts`). The S3 driver is tested with the real AWS SDK against a local stub server, not against AWS or R2 themselves; upload a file once after deploying. Files are proxied through the app in both directions (no presigned URLs), so the host's request-body limit caps upload size.
+- Upload limits are fixed constants in `src/lib/storage.ts` (10 MB per file, 3 files per item, 50 files and 200 MB per project), not per-plan settings. There is no virus scanning and no file-type allowlist; files are only ever served back as downloads. Two uploads arriving at the same instant can each pass the project check, so the ceilings can be overshot by one request's worth.
 - The D1 driver and the webhook signature checks have not been exercised against the real services (see above).
 - No email is sent: the agency copies the portal link and shares it. There is no password reset and no rate limiting on login.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.

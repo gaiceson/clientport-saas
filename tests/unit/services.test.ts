@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { afterAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createLibsqlDb, resolveDriver, sqliteFilePath } from "@/db";
-import { agencies, portalLinks } from "@/db/schema";
+import { agencies, portalLinks, uploads } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import {
   authenticate,
@@ -44,7 +44,14 @@ import {
   setPortalExpiry,
   updateInvoice,
 } from "@/lib/services/projects";
-import { LocalFileStorage, MAX_UPLOAD_BYTES, sanitizeFileName } from "@/lib/storage";
+import {
+  LocalFileStorage,
+  MAX_PROJECT_UPLOAD_BYTES,
+  MAX_PROJECT_UPLOADS,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOADS_PER_ITEM,
+  sanitizeFileName,
+} from "@/lib/storage";
 import { DAY, MemoryStorage, newAccount, setup } from "./helpers";
 
 const rejectsWith = async (promise: Promise<unknown>, code: string) => {
@@ -436,6 +443,88 @@ describe("client portal actions", () => {
     await rejectsWith(uploadItemFile(db, storage, p.id, itemId, { ...png, bytes: new Uint8Array(MAX_UPLOAD_BYTES + 1) }), "fileTooLarge");
     expect((await getProjectBundle(db, agency.id, p.id)).checklist[0].status).toBe("pending");
     expect(storage.files.size).toBe(0);
+  });
+
+  it("keeps the newest files of an item and deletes the one a new upload replaces", async () => {
+    const { db, agency, project: p, bundle, storage } = await project();
+    const itemId = bundle.checklist[0].id;
+    const sent = [];
+    for (let index = 0; index < MAX_UPLOADS_PER_ITEM + 2; index += 1) {
+      sent.push(await uploadItemFile(db, storage, p.id, itemId, { ...png, name: `v${index + 1}.png` }, new Date(1_000 * (index + 1))));
+    }
+
+    const after = await getProjectBundle(db, agency.id, p.id);
+    expect(after.checklist[0].uploads.map((upload) => upload.fileName)).toEqual(["v3.png", "v4.png", "v5.png"]);
+    // The two oldest files are gone from storage as well, not only from the table.
+    expect([...storage.files.keys()].sort()).toEqual(sent.slice(2).map((upload) => upload.storageKey).sort());
+    expect(await findUpload(db, sent[0].id, { projectId: p.id })).toBeNull();
+  });
+
+  it("does not fail an upload when the replaced file cannot be deleted from storage", async () => {
+    const { db, agency, project: p, bundle } = await project();
+    const itemId = bundle.checklist[0].id;
+    class FlakyStorage extends MemoryStorage {
+      deleteCalls: string[] = [];
+      async delete(key: string) {
+        this.deleteCalls.push(key);
+        throw new Error("storage unavailable");
+      }
+    }
+    const storage = new FlakyStorage();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+
+    const first = await uploadItemFile(db, storage, p.id, itemId, png, new Date(1_000));
+    for (let index = 1; index <= MAX_UPLOADS_PER_ITEM; index += 1) {
+      await uploadItemFile(db, storage, p.id, itemId, png, new Date(1_000 * (index + 1)));
+    }
+    expect(storage.deleteCalls).toEqual([first.storageKey]);
+    expect(logged).toHaveBeenCalledOnce();
+    expect((await getProjectBundle(db, agency.id, p.id)).checklist[0].uploads).toHaveLength(MAX_UPLOADS_PER_ITEM);
+  });
+
+  it("caps how many files a project can hold", async () => {
+    const { db, agency, project: p, bundle, storage } = await project();
+    const [full, other] = bundle.checklist.filter((item) => item.type === "file");
+    const filler = await addChecklistItem(db, agency.id, p.id, { title: "Bulk material", type: "file" });
+    const row = (checklistItemId: string, index: number) => ({
+      projectId: p.id,
+      checklistItemId,
+      fileName: `f${index}`,
+      mimeType: "image/png",
+      size: 4,
+      storageKey: `${p.id}/seed-${checklistItemId}-${index}`,
+      createdAt: new Date(index),
+    });
+    await db.insert(uploads).values([
+      ...Array.from({ length: MAX_UPLOADS_PER_ITEM }, (_, index) => row(full.id, index)),
+      ...Array.from({ length: MAX_PROJECT_UPLOADS - MAX_UPLOADS_PER_ITEM }, (_, index) => row(filler.id, index)),
+    ]);
+
+    await rejectsWith(uploadItemFile(db, storage, p.id, other.id, png), "uploadLimit");
+    expect(storage.files.size).toBe(0);
+    expect((await getProjectBundle(db, agency.id, p.id)).checklist.find((item) => item.id === other.id)?.status).toBe("pending");
+
+    // Replacing a file on an item that is already full does not add to the total, so it still works.
+    await uploadItemFile(db, storage, p.id, full.id, png);
+    expect(await db.select().from(uploads).where(eq(uploads.projectId, p.id))).toHaveLength(MAX_PROJECT_UPLOADS);
+  });
+
+  it("caps the total size of a project's files", async () => {
+    const { db, project: p, bundle, storage } = await project();
+    const [first, second] = bundle.checklist.filter((item) => item.type === "file");
+    await db.insert(uploads).values({
+      projectId: p.id,
+      checklistItemId: first.id,
+      fileName: "archive.zip",
+      mimeType: "application/zip",
+      size: MAX_PROJECT_UPLOAD_BYTES - 4,
+      storageKey: `${p.id}/seed-archive`,
+    });
+
+    await uploadItemFile(db, storage, p.id, second.id, png); // 4 bytes: exactly at the ceiling
+    await rejectsWith(uploadItemFile(db, storage, p.id, second.id, { ...png, bytes: new Uint8Array(1) }), "uploadLimit");
+    expect(storage.files.size).toBe(1);
   });
 
   it("rejects the wrong response type and blank answers", async () => {

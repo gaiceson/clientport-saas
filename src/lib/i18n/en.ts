@@ -210,7 +210,7 @@ export const en = {
   "portal.item.chooseFile": "Choose a file",
   "portal.item.upload": "Upload file",
   "portal.item.uploadAnother": "Upload another file",
-  "portal.item.maxSize": "Up to 10 MB per file.",
+  "portal.item.maxSize": "Up to 10 MB per file. The 3 most recent files are kept.",
   "portal.item.answer": "Your answer",
   "portal.item.submitText": "Save answer",
   "portal.item.updateText": "Update answer",
@@ -270,6 +270,8 @@ export const en = {
   "errors.linkInactive": "This link is no longer active. Reissue a link first.",
   "errors.fileTooLarge": "That file is larger than 10 MB. Compress it or split it into parts.",
   "errors.fileMissing": "Choose a file before uploading.",
+  "errors.uploadLimit":
+    "This project has reached its upload limit ({files} files or {megabytes} MB in total). Ask the team to remove files that are no longer needed.",
   "errors.commentRequired": "Describe what should change so the team knows what to revise.",
   "errors.notAwaitingApproval": "This milestone is not waiting for a decision. Reload the page.",
   "errors.deliverableRequired": "Add a deliverable link or a note before requesting approval.",

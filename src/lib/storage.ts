@@ -16,6 +16,11 @@ export interface FileStorage {
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** A checklist item keeps its newest files; an older one is dropped when another arrives. */
+export const MAX_UPLOADS_PER_ITEM = 3;
+/** Ceilings for one project, so a leaked portal link cannot be used to fill the bucket. */
+export const MAX_PROJECT_UPLOADS = 50;
+export const MAX_PROJECT_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 export class LocalFileStorage implements FileStorage {
   private readonly root: string;
