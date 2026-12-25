@@ -34,44 +34,44 @@ async function findAgency(db: Db, event: BillingEvent): Promise<Agency | null> {
 }
 
 /**
- * Applies a verified billing event to the agency's plan. Safe to call more
- * than once with the same event: the delivery is recorded and replays are skipped.
+ * Applies a verified billing event to the agency's plan, exactly once per delivery.
+ *
+ * The delivery is claimed first, by inserting its (provider, event id) row: the
+ * unique index lets only one insert succeed, so two copies of the same event
+ * arriving together cannot both be applied. Nothing is read before the claim.
  */
 export async function applyBillingEvent(db: Db, event: BillingEvent): Promise<ApplyResult> {
-  const [seen] = await db
-    .select({ id: billingEvents.id })
-    .from(billingEvents)
-    .where(and(eq(billingEvents.provider, event.provider), eq(billingEvents.eventId, event.eventId)));
-  if (seen) return { status: "duplicate" };
+  const [claim] = await db
+    .insert(billingEvents)
+    .values({ provider: event.provider, eventId: event.eventId, type: event.type, agencyId: null })
+    .onConflictDoNothing()
+    .returning({ id: billingEvents.id });
+  if (!claim) return { status: "duplicate" };
 
-  const record = (agencyId: string | null) =>
-    db
-      .insert(billingEvents)
-      .values({ provider: event.provider, eventId: event.eventId, type: event.type, agencyId })
-      .onConflictDoNothing();
-
-  if (event.action === "ignore") {
-    await record(null);
-    return { status: "ignored" };
+  try {
+    const { result, agencyId } = await applyClaimedEvent(db, event);
+    if (agencyId) await db.update(billingEvents).set({ agencyId }).where(eq(billingEvents.id, claim.id));
+    return result;
+  } catch (error) {
+    // Give the claim back, so the provider's retry is processed instead of being skipped as a duplicate.
+    await db.delete(billingEvents).where(eq(billingEvents.id, claim.id));
+    throw error;
   }
+}
+
+async function applyClaimedEvent(db: Db, event: BillingEvent): Promise<{ result: ApplyResult; agencyId: string | null }> {
+  if (event.action === "ignore") return { result: { status: "ignored" }, agencyId: null };
 
   const agency = await findAgency(db, event);
-  if (!agency) {
-    await record(null);
-    return { status: "unmatched", reason: "agency" };
-  }
+  if (!agency) return { result: { status: "unmatched", reason: "agency" }, agencyId: null };
 
   if (event.action === "cancel") {
     // Only the subscription we have on file can cancel the plan, so a stale
     // subscription ending does not downgrade an agency that has since resubscribed.
     const isCurrent = !agency.billingSubscriptionId || !event.subscriptionId || agency.billingSubscriptionId === event.subscriptionId;
-    if (!isCurrent) {
-      await record(agency.id);
-      return { status: "ignored" };
-    }
+    if (!isCurrent) return { result: { status: "ignored" }, agencyId: agency.id };
     await db.update(agencies).set({ planTier: "free", billingSubscriptionId: null }).where(eq(agencies.id, agency.id));
-    await record(agency.id);
-    return { status: "applied", agencyId: agency.id, planTier: "free" };
+    return { result: { status: "applied", agencyId: agency.id, planTier: "free" }, agencyId: agency.id };
   }
 
   // activate
@@ -84,13 +84,11 @@ export async function applyBillingEvent(db: Db, event: BillingEvent): Promise<Ap
     // e.g. a Stripe checkout session, which does not name the price. Remember the
     // customer/subscription so the subscription event that follows can be matched.
     await db.update(agencies).set(billingLink).where(eq(agencies.id, agency.id));
-    await record(agency.id);
-    return { status: "unmatched", reason: "plan" };
+    return { result: { status: "unmatched", reason: "plan" }, agencyId: agency.id };
   }
   await db
     .update(agencies)
     .set({ ...billingLink, planTier: event.planTier })
     .where(eq(agencies.id, agency.id));
-  await record(agency.id);
-  return { status: "applied", agencyId: agency.id, planTier: event.planTier };
+  return { result: { status: "applied", agencyId: agency.id, planTier: event.planTier }, agencyId: agency.id };
 }

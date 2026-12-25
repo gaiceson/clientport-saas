@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { agencies } from "@/db/schema";
+import type { Db } from "@/db";
+import { agencies, billingEvents } from "@/db/schema";
 import { normalizeBillingEvent, tierForProduct } from "@/lib/billing/events";
 import {
   detectProvider,
@@ -250,6 +251,69 @@ describe("applying billing events", () => {
     await db.update(agencies).set({ planTier: "free" }).where(eq(agencies.id, agency.id));
     expect(await applyBillingEvent(db, event({ agencyId: agency.id, planTier: "agency" }))).toEqual({ status: "duplicate" });
     expect((await tierOf(db, agency.id)).planTier).toBe("free");
+  });
+
+  it("applies an event once when the same delivery arrives twice at the same time", async () => {
+    const { db, agency } = await setup();
+    const delivery = event({ agencyId: agency.id, planTier: "agency" });
+    const results = await Promise.all([applyBillingEvent(db, delivery), applyBillingEvent(db, delivery), applyBillingEvent(db, delivery)]);
+
+    expect(results.filter((result) => result.status === "applied")).toEqual([{ status: "applied", agencyId: agency.id, planTier: "agency" }]);
+    expect(results.filter((result) => result.status === "duplicate")).toEqual([{ status: "duplicate" }, { status: "duplicate" }]);
+    expect(await db.select().from(billingEvents)).toMatchObject([{ provider: "stripe", eventId: "evt_1", agencyId: agency.id }]);
+  });
+
+  it("claims the delivery before reading anything, so a duplicate never reaches the agency", async () => {
+    const { db, agency } = await setup();
+    await applyBillingEvent(db, event({ agencyId: agency.id }));
+
+    // A database that refuses every read and update: a replay must be answered from the insert alone.
+    const writeOnly = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === "select" || property === "update") throw new Error(`unexpected ${String(property)}`);
+        return Reflect.get(target, property, receiver);
+      },
+    }) as Db;
+    expect(await applyBillingEvent(writeOnly, event({ agencyId: agency.id, planTier: "agency" }))).toEqual({ status: "duplicate" });
+    expect((await tierOf(db, agency.id)).planTier).toBe("pro");
+  });
+
+  it("the same event id from another provider is a different delivery", async () => {
+    const { db, agency } = await setup();
+    await applyBillingEvent(db, event({ agencyId: agency.id }));
+    const fromPolar = await applyBillingEvent(db, event({ provider: "polar", agencyId: agency.id, planTier: "agency" }));
+    expect(fromPolar).toMatchObject({ status: "applied", planTier: "agency" });
+  });
+
+  it("releases the claim when applying fails, so the provider's retry is processed", async () => {
+    const { db, agency } = await setup();
+    let failing = true;
+    const flaky = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === "update" && failing) throw new Error("database unavailable");
+        return Reflect.get(target, property, receiver);
+      },
+    }) as Db;
+
+    await expect(applyBillingEvent(flaky, event({ agencyId: agency.id }))).rejects.toThrow("database unavailable");
+    expect(await db.select().from(billingEvents)).toEqual([]);
+    expect((await tierOf(db, agency.id)).planTier).toBe("free");
+
+    failing = false;
+    expect(await applyBillingEvent(flaky, event({ agencyId: agency.id }))).toMatchObject({ status: "applied", planTier: "pro" });
+  });
+
+  it("records which agency each delivery was for", async () => {
+    const { db, agency } = await setup();
+    await applyBillingEvent(db, event({ agencyId: agency.id }));
+    await applyBillingEvent(db, event({ eventId: "evt_ignored", agencyId: agency.id, action: "ignore" }));
+    await applyBillingEvent(db, event({ eventId: "evt_lost", agencyId: "missing", customerId: "cus_x", subscriptionId: "sub_x" }));
+    const rows = await db.select({ eventId: billingEvents.eventId, agencyId: billingEvents.agencyId }).from(billingEvents);
+    expect(rows.sort((a, b) => a.eventId.localeCompare(b.eventId))).toEqual([
+      { eventId: "evt_1", agencyId: agency.id },
+      { eventId: "evt_ignored", agencyId: null },
+      { eventId: "evt_lost", agencyId: null },
+    ]);
   });
 
   it("matches later events by subscription id when metadata is absent", async () => {

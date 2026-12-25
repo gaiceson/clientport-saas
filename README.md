@@ -128,7 +128,7 @@ Defined in `src/lib/plans.ts`. A portal is *active* when its project is not arch
 
 How an event finds its agency: our agency id is echoed back by the provider (`client_reference_id` on a Stripe checkout session, `metadata.agency_id` elsewhere). The first event stores the provider's customer and subscription ids on the agency, so later events that carry no metadata are matched by those. If no product id is configured, `metadata.plan_tier` (`pro` or `agency`) is used.
 
-An active or trialing subscription sets `plan_tier`; a deleted, revoked or expired one returns the agency to Free. Each delivery is recorded in `billing_events`, so a retried delivery is applied once.
+An active or trialing subscription sets `plan_tier`; a deleted, revoked or expired one returns the agency to Free. Each delivery is claimed by inserting its `(provider, event id)` row into `billing_events` before anything else happens. The unique index lets one insert win, so a retried delivery, or the same delivery arriving twice at once, is applied once and the rest are answered `{"status":"duplicate"}`. If applying the event fails, the claim is removed so the provider's retry is processed.
 
 Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT_URL_AGENCY` with `?client_reference_id=<agency id>` appended, which is what Stripe Payment Links expect. For Polar or Creem, create the checkout through their API with `metadata.agency_id` set.
 
