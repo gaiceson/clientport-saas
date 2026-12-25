@@ -135,6 +135,129 @@ describe("validateEnv", () => {
     expect(warnings.join(" ")).toMatch(/Turso/);
     expect(warnings.join(" ")).toMatch(/STORAGE_DRIVER=s3/);
   });
+
+  it("warns when APP_URL carries a path or query, and names the origin that is used", () => {
+    for (const APP_URL of ["https://portal.example.com/dashboard", "https://portal.example.com/app/", "https://portal.example.com/?ref=1", "https://portal.example.com/#top"]) {
+      const { warnings } = validateEnv({ NODE_ENV: "production", APP_URL });
+      expect(warnings, APP_URL).toHaveLength(1);
+      expect(warnings[0]).toContain("APP_URL should be an origin with no path or query");
+      expect(warnings[0]).toContain(`got "${APP_URL}"`);
+      expect(warnings[0]).toContain("Only https://portal.example.com is used");
+    }
+    // A trailing slash and an explicit port are still just an origin.
+    for (const APP_URL of ["https://portal.example.com", "https://portal.example.com/", "https://portal.example.com:8443"]) {
+      expect(validateEnv({ NODE_ENV: "production", APP_URL }).warnings, APP_URL).toEqual([]);
+    }
+    // Reported outside production too, next to the http:// warning when both apply.
+    expect(validateEnv({ APP_URL: "http://localhost:3000/login" }).warnings).toHaveLength(1);
+    expect(validateEnv({ NODE_ENV: "production", APP_URL: "http://localhost:3000/login" }).warnings).toHaveLength(2);
+  });
+});
+
+describe("validateEnv billing warnings", () => {
+  const creem = {
+    ...production,
+    CHECKOUT_URL_PRO: "https://www.creem.io/payment/prod_pro",
+    CHECKOUT_URL_AGENCY: "https://www.creem.io/payment/prod_agency",
+    CREEM_WEBHOOK_SECRET: "creem-test-secret",
+    CREEM_PRODUCT_PRO: "prod_pro",
+    CREEM_PRODUCT_AGENCY: "prod_agency",
+    BILLING_PORTAL_URL: "https://creem.io/my-orders/login",
+  };
+  const without = (env: Record<string, string>, ...keys: string[]) => Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
+  const warningsFor = (env: Record<string, string>) => validateEnv(env).warnings;
+
+  it("is silent when billing is not configured at all, and when it is configured completely", () => {
+    expect(warningsFor(production)).toEqual([]);
+    expect(warningsFor(creem)).toEqual([]);
+    expect(
+      warningsFor({
+        ...production,
+        CHECKOUT_URL_PRO: "https://buy.stripe.com/test_pro",
+        CHECKOUT_URL_AGENCY: "https://buy.stripe.com/test_agency",
+        STRIPE_WEBHOOK_SECRET: "stripe-test-secret",
+        STRIPE_PRICE_PRO: "price_pro",
+        STRIPE_PRICE_AGENCY: "price_agency",
+        BILLING_PORTAL_URL_PRO: "https://billing.stripe.com/p/login/pro",
+        BILLING_PORTAL_URL_AGENCY: "https://billing.stripe.com/p/login/agency",
+      }),
+    ).toEqual([]);
+  });
+
+  it("warns when only one of the two checkout links is set", () => {
+    const warnings = warningsFor(without(creem, "CHECKOUT_URL_AGENCY"));
+    expect(warnings).toEqual([expect.stringMatching(/^CHECKOUT_URL_AGENCY is not set while the other checkout link is, so the Agency plan cannot be bought/)]);
+    expect(warningsFor(without(creem, "CHECKOUT_URL_PRO"))).toEqual([expect.stringMatching(/^CHECKOUT_URL_PRO is not set .* the Pro plan cannot be bought/)]);
+  });
+
+  it("warns when checkout links are set without the provider's webhook secret", () => {
+    const warnings = warningsFor(without(creem, "CREEM_WEBHOOK_SECRET"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/creem links but CREEM_WEBHOOK_SECRET is not set/);
+    expect(warnings[0]).toMatch(/answers 503/);
+    // A secret for a different provider does not help the links that are configured.
+    const wrongSecret = warningsFor({ ...without(creem, "CREEM_WEBHOOK_SECRET"), STRIPE_WEBHOOK_SECRET: "stripe-test-secret" });
+    expect(wrongSecret.join("\n")).toMatch(/CREEM_WEBHOOK_SECRET is not set/);
+  });
+
+  it("warns when a webhook secret is set but there are no checkout links", () => {
+    const warnings = warningsFor({ ...production, CREEM_WEBHOOK_SECRET: "creem-test-secret" });
+    expect(warnings).toEqual([expect.stringMatching(/^CREEM_WEBHOOK_SECRET is set but CHECKOUT_URL_PRO and CHECKOUT_URL_AGENCY are not/)]);
+  });
+
+  it("warns about a checkout link that is not an http(s) URL", () => {
+    const warnings = warningsFor({ ...creem, CHECKOUT_URL_PRO: "javascript:alert(1)" });
+    expect(warnings).toEqual([expect.stringMatching(/^CHECKOUT_URL_PRO is not an http\(s\) URL, so the Pro plan cannot be bought/)]);
+    expect(warningsFor({ ...production, CHECKOUT_URL_PRO: "creem.io/payment/prod_pro" }).join("\n")).toMatch(/CHECKOUT_URL_PRO is not an http\(s\) URL/);
+  });
+
+  it("warns that Creem links without product ids trust metadata the buyer can edit", () => {
+    const warnings = warningsFor(without(creem, "CREEM_PRODUCT_PRO", "CREEM_PRODUCT_AGENCY"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/CREEM_PRODUCT_PRO and CREEM_PRODUCT_AGENCY are not set/);
+    expect(warnings[0]).toMatch(/metadata\[plan_tier\], which the buyer can edit/);
+  });
+
+  it("warns about each plan whose product id is missing", () => {
+    expect(warningsFor(without(creem, "CREEM_PRODUCT_AGENCY"))).toEqual([
+      expect.stringMatching(/^CREEM_PRODUCT_AGENCY is not set, so a creem payment for the Agency plan cannot be matched/),
+    ]);
+    const polar = {
+      ...production,
+      CHECKOUT_URL_PRO: "https://buy.polar.sh/polar_cl_pro",
+      CHECKOUT_URL_AGENCY: "https://buy.polar.sh/polar_cl_agency",
+      POLAR_WEBHOOK_SECRET: "polar-test-secret",
+      BILLING_PORTAL_URL: "https://polar.sh/acme/portal",
+    };
+    expect(warningsFor(polar)).toEqual([expect.stringMatching(/^POLAR_PRODUCT_PRO is not set/), expect.stringMatching(/^POLAR_PRODUCT_AGENCY is not set/)]);
+  });
+
+  it("checks the provider chosen by BILLING_PROVIDER, and flags a value it does not know", () => {
+    const customDomain = { ...creem, CHECKOUT_URL_PRO: "https://pay.example.com/pro", CHECKOUT_URL_AGENCY: "https://pay.example.com/agency" };
+    // The host says nothing, so the only configured webhook secret decides: Creem.
+    expect(warningsFor(customDomain)).toEqual([]);
+    expect(warningsFor({ ...customDomain, BILLING_PROVIDER: "polar" }).join("\n")).toMatch(/polar links but POLAR_WEBHOOK_SECRET is not set/);
+    const unknown = warningsFor({ ...creem, BILLING_PROVIDER: "paddle" });
+    expect(unknown).toEqual([expect.stringMatching(/^BILLING_PROVIDER="paddle" is not one of .*It is ignored/)]);
+  });
+
+  it("warns when the two links belong to different providers", () => {
+    const warnings = warningsFor({ ...creem, CHECKOUT_URL_AGENCY: "https://buy.stripe.com/test_agency" });
+    expect(warnings.join("\n")).toMatch(/belong to different payment providers \(creem, stripe\)/);
+    expect(warnings.join("\n")).toMatch(/stripe links but STRIPE_WEBHOOK_SECRET is not set/);
+    expect(warnings.join("\n")).toMatch(/STRIPE_PRICE_AGENCY is not set/);
+  });
+
+  it("warns when paying agencies would have no way to cancel", () => {
+    expect(warningsFor(without(creem, "BILLING_PORTAL_URL"))).toEqual([expect.stringMatching(/^No usable BILLING_PORTAL_URL for Pro and Agency/)]);
+    expect(warningsFor({ ...without(creem, "BILLING_PORTAL_URL"), BILLING_PORTAL_URL_PRO: "https://creem.io/my-orders/login" })).toEqual([
+      expect.stringMatching(/^No usable BILLING_PORTAL_URL for Agency/),
+    ]);
+  });
+
+  it("never turns a billing gap into a startup failure", () => {
+    expect(() => validateEnv({ ...production, CHECKOUT_URL_PRO: "not a url", BILLING_PROVIDER: "paddle", STRIPE_WEBHOOK_SECRET: "x" })).not.toThrow();
+  });
 });
 
 describe("base URL for portal links", () => {
@@ -143,6 +266,12 @@ describe("base URL for portal links", () => {
   it("uses APP_URL and ignores the request's host headers", () => {
     expect(resolveBaseUrl({ NODE_ENV: "production", APP_URL: "https://portal.example.com/" }, spoofed)).toBe("https://portal.example.com");
     expect(resolveBaseUrl({ APP_URL: " https://portal.example.com " }, null)).toBe("https://portal.example.com");
+  });
+
+  it("keeps only the origin of APP_URL, so a pasted path or query cannot break portal links", () => {
+    expect(resolveBaseUrl({ APP_URL: "https://portal.example.com/dashboard?tab=1#top" }, null)).toBe("https://portal.example.com");
+    expect(resolveBaseUrl({ APP_URL: "https://Portal.Example.com:8443/app/" }, null)).toBe("https://portal.example.com:8443");
+    expect(resolveBaseUrl({ APP_URL: "http://localhost:3000/" }, null)).toBe("http://localhost:3000");
   });
 
   it("refuses to build a link from request headers in production", () => {

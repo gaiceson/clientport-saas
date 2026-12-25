@@ -102,7 +102,15 @@ Leave `DB_DRIVER` unset unless you need to force a choice: a `libsql://`, `https
 
 ### Startup check
 
-`src/instrumentation.ts` runs `validateEnv()` (`src/lib/env.ts`) once when the server starts, and the server refuses to start if the configuration is invalid, listing every problem: an unknown or contradictory database driver, missing `S3_*` values for `STORAGE_DRIVER=s3`, or no `APP_URL` in production. An `http://` `APP_URL` in production only logs a warning (cookies are then not marked Secure). The check is skipped during `next build`, so building needs no runtime secrets.
+`src/instrumentation.ts` runs `validateEnv()` (`src/lib/env.ts`) once when the server starts, and the server refuses to start if the configuration is invalid, listing every problem: an unknown or contradictory database driver, missing `S3_*` values for `STORAGE_DRIVER=s3`, or no `APP_URL` in production. The check is skipped during `next build`, so building needs no runtime secrets.
+
+Settings that work but are probably wrong are logged as `[env]` warnings and do not stop the server:
+
+- `APP_URL` is `http://` in production (cookies are then not marked Secure).
+- `APP_URL` has a path, query or fragment, such as `https://example.com/dashboard`. Only its origin is used for portal links; set it to the origin.
+- Billing is partly configured: only one of `CHECKOUT_URL_PRO` / `CHECKOUT_URL_AGENCY` is set or one is not an `http(s)` URL; checkout links are set but the provider's `<PROVIDER>_WEBHOOK_SECRET` is not (payments would be taken and never applied); a webhook secret is set with no checkout links; the provider's product ids are missing (for Creem with neither id set, the plan would come from link metadata the buyer can edit); the two links belong to different providers; `BILLING_PROVIDER` is not `creem`, `polar` or `stripe`; or no `BILLING_PORTAL_URL` is set, so paying agencies get no cancel link.
+
+With no billing variable set at all there are no billing warnings: the app runs with upgrades switched off.
 
 `better-sqlite3` is a native addon and is listed under `optionalDependencies`. Where it cannot be compiled (no `make`, `python` or C++ compiler), `npm ci` skips it instead of failing, the app still builds, and the libSQL driver works as usual; only selecting the better-sqlite3 driver then fails, with a message that says so. `drizzle-orm` is in `serverExternalPackages` in `next.config.ts` for this reason: it keeps the optional module out of the bundle. Local development, `npm test` and the E2E suite all need it installed.
 
