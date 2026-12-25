@@ -114,7 +114,11 @@ For Turso, run `db:migrate` with the production `DATABASE_URL` and `DATABASE_AUT
 | Pro | $49 / month | 15 | No |
 | Agency | $99 / month | Unlimited | Yes |
 
-Defined in `src/lib/plans.ts`. A portal is *active* when its project is not archived and its link is neither revoked nor expired. The limit is checked whenever an action would add an active portal: creating or duplicating a project, reissuing a dead link, or restoring an archived project. Swapping a live link for a new one is always allowed. After a downgrade, existing portals keep working; new ones are blocked until the agency is back under the limit.
+Defined in `src/lib/plans.ts`. A portal is *active* when its project is not archived and its link is neither revoked nor expired. The limit is checked whenever an action would add an active portal: creating or duplicating a project, reissuing a dead link, or restoring an archived project. Swapping a live link for a new one is always allowed.
+
+The limit also holds when requests race. The database layer has no transactions, so each of those actions checks, writes, then counts again; a request that finds the agency over its limit undoes its own change (a new project is archived and its link revoked, a restore is re-archived, a reissued link is revoked) and fails with the plan-limit error. Two requests competing for the last slot at the same instant can both be turned away; the limit is never left exceeded.
+
+After a downgrade, existing portals keep working; new ones are blocked until the agency is back under the limit.
 
 ## Billing webhook
 

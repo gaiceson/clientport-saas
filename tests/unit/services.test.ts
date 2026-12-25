@@ -2,9 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { createLibsqlDb, resolveDriver, sqliteFilePath } from "@/db";
-import { agencies, portalLinks, uploads } from "@/db/schema";
+import { createLibsqlDb, resolveDriver, sqliteFilePath, type Db } from "@/db";
+import { agencies, portalLinks, projects, uploads } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import {
   authenticate,
@@ -336,6 +337,125 @@ describe("plan limits on active portals", () => {
     const other = await newAccount(db, "free");
     await createProject(db, other.agency, webProject);
     await expect(createProject(db, agency, webProject)).resolves.toBeDefined();
+  });
+});
+
+describe("plan limits when requests race", () => {
+  const now = new Date("2026-06-15T00:00:00Z");
+
+  /**
+   * Replays the race the re-check exists for. A request has passed its capacity check and is
+   * about to write (`method(table)`); at that instant `rival` runs, standing in for a second
+   * request that took the last slot in between. `rival` must be synchronous, which the unit
+   * tests' better-sqlite3 database allows through `.run()`.
+   */
+  function withRival(db: Db, method: "insert" | "update", table: unknown, rival: (sync: BetterSQLite3Database) => void): Db {
+    let fired = false;
+    return new Proxy(db, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver);
+        if (property !== method) return value;
+        return (...args: unknown[]) => {
+          if (args[0] === table && !fired) {
+            fired = true;
+            rival(target as unknown as BetterSQLite3Database);
+          }
+          return (value as (...inner: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    }) as Db;
+  }
+
+  /** A Free agency whose only slot is free, plus a dormant project a rival can bring back in one write. */
+  async function freeAgencyWithDormantProject() {
+    const context = await setup("free");
+    const dormant = await createProject(context.db, context.agency, { ...webProject, projectName: "Dormant" }, now);
+    await archiveProject(context.db, context.agency.id, dormant.project.id);
+    const reviveDormant = (sync: BetterSQLite3Database) =>
+      void sync.update(projects).set({ status: "active" }).where(eq(projects.id, dormant.project.id)).run();
+    return { ...context, dormant, reviveDormant };
+  }
+
+  const overview = async (db: Db, agencyId: string, projectId: string) =>
+    (await listProjectOverviews(db, agencyId, now)).find((entry) => entry.project.id === projectId);
+
+  it("a project created over the limit is archived and its link revoked", async () => {
+    const { db, agency, dormant, reviveDormant } = await freeAgencyWithDormantProject();
+    const racing = withRival(db, "insert", projects, reviveDormant);
+
+    await rejectsWith(createProject(racing, agency, { ...webProject, projectName: "Late" }, now), "planLimit");
+
+    expect(await countActivePortals(db, agency.id, now)).toBe(1);
+    expect((await overview(db, agency.id, dormant.project.id))?.project.status).toBe("active");
+    const late = (await listProjectOverviews(db, agency.id, now)).find((entry) => entry.project.name === "Late");
+    expect(late).toMatchObject({ project: { status: "archived" }, linkState: "revoked" });
+    expect(await resolvePortal(db, late!.link!.token, now)).toMatchObject({ ok: false, reason: "revoked" });
+  });
+
+  it("a duplicate created over the limit is archived and its link revoked", async () => {
+    const { db, agency, dormant, reviveDormant } = await freeAgencyWithDormantProject();
+    const racing = withRival(db, "insert", projects, reviveDormant);
+
+    await rejectsWith(duplicateProject(racing, agency, dormant.project.id, { projectName: "Copy" }, now), "planLimit");
+
+    expect(await countActivePortals(db, agency.id, now)).toBe(1);
+    const copy = (await listProjectOverviews(db, agency.id, now)).find((entry) => entry.project.name === "Copy");
+    expect(copy).toMatchObject({ project: { status: "archived" }, linkState: "revoked" });
+  });
+
+  it("a restore that lands over the limit is put back in the archive", async () => {
+    const { db, agency, dormant, reviveDormant } = await freeAgencyWithDormantProject();
+    const second = await createProject(db, agency, { ...webProject, projectName: "Second" }, now);
+    await archiveProject(db, agency.id, second.project.id);
+    const racing = withRival(db, "update", projects, reviveDormant);
+
+    await rejectsWith(restoreProject(racing, agency, second.project.id, now), "planLimit");
+
+    expect(await countActivePortals(db, agency.id, now)).toBe(1);
+    expect((await overview(db, agency.id, second.project.id))?.project.status).toBe("archived");
+    expect((await overview(db, agency.id, dormant.project.id))?.project.status).toBe("active");
+    // The link itself was never touched, so restoring works once a slot is free again.
+    await archiveProject(db, agency.id, dormant.project.id);
+    await restoreProject(db, agency, second.project.id, now);
+    expect((await resolvePortal(db, second.link.token, now)).ok).toBe(true);
+  });
+
+  it("a reissued link that lands over the limit is revoked again", async () => {
+    const { db, agency, reviveDormant } = await freeAgencyWithDormantProject();
+    const second = await createProject(db, agency, { ...webProject, projectName: "Second" }, now);
+    await revokePortalLink(db, agency.id, second.project.id, now);
+    const racing = withRival(db, "insert", portalLinks, reviveDormant);
+
+    await rejectsWith(reissuePortalLink(racing, agency, second.project.id, "never", now), "planLimit");
+
+    expect(await countActivePortals(db, agency.id, now)).toBe(1);
+    expect(await overview(db, agency.id, second.project.id)).toMatchObject({ project: { status: "active" }, linkState: "revoked" });
+  });
+
+  it("leaves the request alone when the re-check finds room", async () => {
+    const { db, agency } = await setup("pro");
+    const first = await createProject(db, agency, webProject, now);
+    const copy = await duplicateProject(db, agency, first.project.id, { projectName: "Copy" }, now);
+    await archiveProject(db, agency.id, copy.project.id);
+    await restoreProject(db, agency, copy.project.id, now);
+    expect(await countActivePortals(db, agency.id, now)).toBe(2);
+    expect((await listProjectOverviews(db, agency.id, now)).every((entry) => entry.linkState === "active")).toBe(true);
+  });
+
+  it("simultaneous creations never leave a Free agency with more than one active portal", async () => {
+    const { db, agency } = await setup("free");
+    const results = await Promise.allSettled(
+      ["A", "B", "C"].map((name) => createProject(db, agency, { ...webProject, projectName: name, clientName: `Client ${name}` }, now)),
+    );
+
+    expect(await countActivePortals(db, agency.id, now)).toBeLessThanOrEqual(1);
+    const rejected = results.filter((result) => result.status === "rejected");
+    expect(rejected.length).toBeGreaterThanOrEqual(2);
+    for (const result of rejected) expect(result.reason).toMatchObject({ code: "planLimit" });
+    // Whatever was written by a rejected request has been taken out of circulation.
+    const all = await listProjectOverviews(db, agency.id, now);
+    expect(all.filter((entry) => entry.project.status === "active" && entry.linkState === "active").length).toBeLessThanOrEqual(1);
+    expect(all.filter((entry) => entry.project.status === "archived").every((entry) => entry.linkState === "revoked")).toBe(true);
   });
 });
 

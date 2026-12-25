@@ -53,6 +53,31 @@ async function assertPortalCapacity(db: Db, agency: Pick<Agency, "id" | "planTie
   }
 }
 
+/**
+ * Second half of check → write → re-check. The queries here cannot share a
+ * transaction (see src/db/index.ts), so two requests can both pass the first
+ * check and both write. Counting again after the write catches that: whoever
+ * finds the agency over its limit undoes its own change and fails. In a dead
+ * heat both requests may be turned away; the limit is never left exceeded.
+ */
+async function confirmPortalCapacity(
+  db: Db,
+  agency: Pick<Agency, "id" | "planTier">,
+  now: Date,
+  undo: () => Promise<void>,
+): Promise<void> {
+  const limit = PLANS[agency.planTier].portalLimit;
+  if (limit === null || (await countActivePortals(db, agency.id, now)) <= limit) return;
+  await undo();
+  throw new ServiceError("planLimit", { limit });
+}
+
+/** Takes a just-created project out of circulation: archived, with its link revoked. */
+async function retireProject(db: Db, projectId: string, linkId: string, now: Date): Promise<void> {
+  await db.update(portalLinks).set({ revokedAt: now }).where(eq(portalLinks.id, linkId));
+  await db.update(projects).set({ status: "archived" }).where(eq(projects.id, projectId));
+}
+
 // ---------------------------------------------------------------------------
 // Reads
 
@@ -300,7 +325,9 @@ export async function createProject(
     }
   }
 
-  return { project, link: await issueLink(db, project.id, null, now) };
+  const link = await issueLink(db, project.id, null, now);
+  await confirmPortalCapacity(db, agency, now, () => retireProject(db, project.id, link.id, now));
+  return { project, link };
 }
 
 /** Copies a project's checklist, milestones and invoice schedule into a new project with everything reset. */
@@ -360,7 +387,9 @@ export async function duplicateProject(
     );
   }
 
-  return { project, link: await issueLink(db, project.id, null, now) };
+  const link = await issueLink(db, project.id, null, now);
+  await confirmPortalCapacity(db, agency, now, () => retireProject(db, project.id, link.id, now));
+  return { project, link };
 }
 
 // ---------------------------------------------------------------------------
@@ -378,8 +407,15 @@ export async function reissuePortalLink(
   const existing = await getCurrentLink(db, project.id);
   const occupiesSlot = project.status === "active" && existing !== null && isLinkActive(existing, now);
   // Swapping a live link is free; bringing a dead portal back to life needs a free slot.
-  if (!occupiesSlot && project.status === "active") await assertPortalCapacity(db, agency, now);
-  return issueLink(db, project.id, expiryFromPreset(preset, now), now);
+  const takesSlot = !occupiesSlot && project.status === "active";
+  if (takesSlot) await assertPortalCapacity(db, agency, now);
+  const link = await issueLink(db, project.id, expiryFromPreset(preset, now), now);
+  if (takesSlot) {
+    await confirmPortalCapacity(db, agency, now, async () => {
+      await db.update(portalLinks).set({ revokedAt: now }).where(eq(portalLinks.id, link.id));
+    });
+  }
+  return link;
 }
 
 export async function revokePortalLink(db: Db, agencyId: string, projectId: string, now: Date = new Date()): Promise<void> {
@@ -423,8 +459,14 @@ export async function restoreProject(
   const project = await getOwnedProject(db, agency.id, projectId);
   if (project.status === "active") return;
   const link = await getCurrentLink(db, project.id);
-  if (link && isLinkActive(link, now)) await assertPortalCapacity(db, agency, now);
+  const takesSlot = link !== null && isLinkActive(link, now);
+  if (takesSlot) await assertPortalCapacity(db, agency, now);
   await db.update(projects).set({ status: "active" }).where(eq(projects.id, project.id));
+  if (takesSlot) {
+    await confirmPortalCapacity(db, agency, now, async () => {
+      await db.update(projects).set({ status: "archived" }).where(eq(projects.id, project.id));
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
