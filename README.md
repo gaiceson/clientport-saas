@@ -28,7 +28,7 @@ DB 전환, 배포, 결제 환경변수는 아래 영문 섹션을 참고하세�
 | --- | --- |
 | Framework | Next.js 16 (App Router, Cache Components), React 19, TypeScript |
 | Styling | Tailwind CSS 4 |
-| Database | Drizzle ORM on SQLite: better-sqlite3 locally, Turso/libSQL or Cloudflare D1 in production |
+| Database | Drizzle ORM on SQLite: better-sqlite3 locally, Turso/libSQL in production. A Cloudflare D1 driver exists but is experimental and untested |
 | Auth | Email and password for agency users (scrypt, database sessions); unguessable token links for clients |
 | Tests | Vitest (unit), Playwright (end to end) |
 
@@ -85,7 +85,7 @@ The schema lives in `src/db/schema.ts`; SQL migrations are in `drizzle/`. The ap
 | --- | --- | --- |
 | `better-sqlite3` (default) | Local development, tests, a single Node server with a disk | `DATABASE_URL=file:./.data/clientport.db` |
 | `libsql` | Turso or any libSQL server | `DATABASE_URL=libsql://<db>.turso.io`, `DATABASE_AUTH_TOKEN=...` |
-| `d1` | Cloudflare D1 | Binding named by `D1_BINDING` (default `DB`) |
+| `d1` | Cloudflare D1. **Experimental, untested** (see Deploying) | Binding named by `D1_BINDING` (default `DB`) |
 
 Leave `DB_DRIVER` unset unless you need to force a choice: a `libsql://`, `https://` or `wss://` URL selects libSQL and anything else selects better-sqlite3. Contradictions are rejected with a message that says what to change: `DB_DRIVER=better-sqlite3` with a remote URL, or a remote libSQL URL without `DATABASE_AUTH_TOKEN` (a server on `localhost`, such as `turso dev`, is exempt).
 
@@ -102,11 +102,7 @@ npm run db:generate   # after editing src/db/schema.ts; commit the new file in d
 npm run db:migrate    # better-sqlite3 or libSQL, using DATABASE_URL from .env.local
 ```
 
-For Turso, run `db:migrate` with the production `DATABASE_URL` and `DATABASE_AUTH_TOKEN` set. For D1, point wrangler at the same folder (`"migrations_dir": "drizzle"` in the D1 binding) and run:
-
-```bash
-npx wrangler d1 migrations apply <database-name> --remote
-```
+For Turso, run `db:migrate` with the production `DATABASE_URL` and `DATABASE_AUTH_TOKEN` set. `db:migrate` does not support D1; see the note on Cloudflare under Deploying.
 
 ## Plans and limits
 
@@ -174,7 +170,13 @@ The app needs a Node.js runtime, a database, and somewhere to keep uploaded file
 
 Uploads travel through a server action, so the host's request-body limit applies before the app's 10 MB limit does. Vercel Functions cap request bodies at 4.5 MB; larger files are rejected by the platform there.
 
-**Cloudflare Workers with D1**: set `DB_DRIVER=d1` and bind the database as `DB`. The D1 code path reads the binding from the request context that the OpenNext Cloudflare adapter provides. This path is implemented but has not been run in this repo, and uploads need an R2 implementation of `FileStorage`. If the adapter does not support Cache Components, set `cacheComponents: false` in `next.config.ts`; the app does not use `use cache`, so it runs the same way.
+**Cloudflare Workers with D1: experimental, not deployable from this repository as is.** The D1 driver (`createD1Db()` in `src/db/index.ts`) is written but has never been run, and the deployment setup is not included: there is no `wrangler.jsonc`, no `open-next.config.ts`, and `@opennextjs/cloudflare` is not a dependency. Treat the following as a starting point, not a tested recipe:
+
+- Add `@opennextjs/cloudflare` and its config, and a `wrangler.jsonc` with a `d1_databases` entry (`"binding": "DB"`, `"migrations_dir": "drizzle"`). The driver reads the binding from the global that this adapter sets per request (`Symbol.for("__cloudflare-context__")`), so it works with no other adapter.
+- Set `DB_DRIVER=d1`, apply the SQL in `drizzle/` with `npx wrangler d1 migrations apply <database-name> --remote`, and use `STORAGE_DRIVER=s3` pointed at R2.
+- Unverified on Workers: Cache Components (if the adapter does not support it, set `cacheComponents: false` in `next.config.ts`; the app does not use `use cache`), the `scrypt` password hashing under `nodejs_compat`, the AWS SDK, and the startup check in `instrumentation.ts`.
+
+If you need Cloudflare today, the tested route is any Node host with Turso and R2 (through `STORAGE_DRIVER=s3`).
 
 In every case `APP_URL` must be set to the public `https://` origin. A production server does not start without it.
 
@@ -186,7 +188,7 @@ In every case `APP_URL` must be set to the public `https://` origin. A productio
 | `DB_DRIVER` | No | Normally unset (inferred from `DATABASE_URL`). `better-sqlite3`, `libsql` or `d1` to force one |
 | `DATABASE_URL` | No | `file:` path or `libsql://` URL. Default `file:./.data/clientport.db` |
 | `DATABASE_AUTH_TOKEN` | Remote libSQL | Turso auth token |
-| `D1_BINDING` | No | D1 binding name. Default `DB` |
+| `D1_BINDING` | No | D1 binding name for the experimental `d1` driver. Default `DB` |
 | `STORAGE_DRIVER` | Serverless | `local` (default) or `s3`. Use `s3` wherever the filesystem does not persist |
 | `UPLOAD_DIR` | No | `local` driver: where uploads are written. Default `./.data/uploads` |
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `s3` driver | Bucket and credentials. The app fails with the missing names if any is unset |
@@ -219,7 +221,8 @@ tests/unit, tests/e2e    Vitest and Playwright
 
 - File storage is the local disk or an S3-compatible bucket (`src/lib/storage.ts`). The S3 driver is tested with the real AWS SDK against a local stub server, not against AWS or R2 themselves; upload a file once after deploying. Files are proxied through the app in both directions (no presigned URLs), so the host's request-body limit caps upload size.
 - Upload limits are fixed constants in `src/lib/storage.ts` (10 MB per file, 3 files per item, 50 files and 200 MB per project), not per-plan settings. There is no virus scanning and no file-type allowlist; files are only ever served back as downloads. Two uploads arriving at the same instant can each pass the project check, so the ceilings can be overshot by one request's worth.
-- The D1 driver and the webhook signature checks have not been exercised against the real services (see above).
+- Cloudflare D1 is experimental: the driver is implemented but has never been run, and no Workers deployment files are included (see Deploying).
+- The webhook signature checks have not been exercised against the real providers (see above).
 - No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset.
 - Portal links are not rate limited. The token is 256 bits, so guessing is not the concern; request volume from someone who holds a link is bounded only by the upload ceilings.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.

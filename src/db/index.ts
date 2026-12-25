@@ -74,9 +74,17 @@ export async function createLibsqlDb(url: string, authToken?: string): Promise<D
 }
 
 /**
- * Cloudflare D1. The binding comes from the Workers request context that
- * OpenNext exposes on a well-known global symbol, so no Cloudflare package is
- * needed at build time. The binding name defaults to `DB`.
+ * Cloudflare D1. EXPERIMENTAL: implemented but never run, and this repository
+ * ships no Workers deployment setup (no wrangler config, no OpenNext config,
+ * no @opennextjs/cloudflare dependency).
+ *
+ * The binding is read from `globalThis[Symbol.for("__cloudflare-context__")]`,
+ * the global that the OpenNext Cloudflare adapter (@opennextjs/cloudflare)
+ * sets for each request; it is what that package's `getCloudflareContext()`
+ * returns. Nothing else populates it, so this driver only works in a Worker
+ * built with that adapter, and it breaks if the adapter changes that internal
+ * symbol. Reading the global directly keeps the Cloudflare package out of the
+ * Node build. The binding name defaults to `DB`.
  */
 export async function createD1Db(env: Env = process.env): Promise<Db> {
   const { drizzle } = await import("drizzle-orm/d1");
@@ -86,7 +94,9 @@ export async function createD1Db(env: Env = process.env): Promise<Db> {
     | undefined;
   const binding = context?.env?.[bindingName];
   if (!binding) {
-    throw new Error(`D1 binding "${bindingName}" not found. DB_DRIVER=d1 only works inside a Cloudflare Worker.`);
+    throw new Error(
+      `D1 binding "${bindingName}" not found. DB_DRIVER=d1 only works inside a Cloudflare Worker built with @opennextjs/cloudflare.`,
+    );
   }
   return drizzle(binding as Parameters<typeof drizzle>[0], { schema }) as unknown as Db;
 }
