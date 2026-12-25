@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { agencies, billingEvents } from "@/db/schema";
+import { checkoutUrl, resolveCheckoutProvider } from "@/lib/billing/checkout";
 import { normalizeBillingEvent, tierForProduct } from "@/lib/billing/events";
+import { billingPortalUrl } from "@/lib/env";
 import {
   detectProvider,
   sign,
@@ -212,9 +214,210 @@ describe("event normalisation", () => {
     expect(withTier("enterprise")?.planTier).toBeNull();
   });
 
+  it("ignores metadata.plan_tier once product ids are configured, so an edited checkout URL cannot buy a higher plan", () => {
+    const creem = (product: string, plan_tier: string) =>
+      normalizeBillingEvent(
+        "creem",
+        { id: "e", eventType: "subscription.paid", object: { id: "s", product, metadata: { agency_id: "a1", plan_tier } } },
+        { env },
+      );
+    // Paid for Pro, URL edited to say agency: Pro is what was bought.
+    expect(creem("prod_pro", "agency")?.planTier).toBe("pro");
+    // Some other product in the same store, with our metadata pasted onto its link: no plan at all.
+    expect(creem("prod_ebook", "agency")).toMatchObject({ action: "activate", agencyId: "a1", planTier: null });
+    // One id is enough to switch the fallback off.
+    const partial = { CREEM_PRODUCT_PRO: "prod_pro" };
+    expect(
+      normalizeBillingEvent("creem", { id: "e", eventType: "subscription.paid", object: { id: "s", product: "prod_x", metadata: { plan_tier: "agency" } } }, { env: partial })
+        ?.planTier,
+    ).toBeNull();
+  });
+
+  it("polar: finds the agency from reference_id and the customer's external id when agency_id is absent", () => {
+    const polar = (data: Record<string, unknown>) =>
+      normalizeBillingEvent("polar", { type: "subscription.active", data: { id: "sub_p", status: "active", product_id: "polar_pro", ...data } }, { env, deliveryId: "m" });
+    expect(polar({ metadata: { reference_id: "a-link" } })?.agencyId).toBe("a-link");
+    expect(polar({ metadata: { referenceId: "a-adapter" } })?.agencyId).toBe("a-adapter");
+    expect(polar({ metadata: {}, customer: { id: "cust_p", external_id: "a-external" } })).toMatchObject({ agencyId: "a-external", customerId: "cust_p" });
+    expect(polar({ metadata: {}, external_customer_id: "a-checkout" })?.agencyId).toBe("a-checkout");
+    expect(polar({ metadata: {}, customer_external_id: "a-legacy" })?.agencyId).toBe("a-legacy");
+    // Our own metadata wins over every fallback.
+    expect(polar({ metadata: { agency_id: "a-meta", reference_id: "a-link" }, customer: { external_id: "a-external" } })?.agencyId).toBe("a-meta");
+    expect(polar({ metadata: {} })?.agencyId).toBeNull();
+  });
+
   it("returns null for payloads that are not events", () => {
     expect(normalizeBillingEvent("stripe", "nope")).toBeNull();
     expect(normalizeBillingEvent("creem", { foo: 1 })).toBeNull();
+  });
+});
+
+describe("checkout links", () => {
+  const agency = { id: "3f0c9a52-7d1e-4b8a-9c11-2f6e5d4c3b2a", email: "owner+billing@studio.example" };
+  const creemEnv = { CHECKOUT_URL_PRO: "https://www.creem.io/payment/prod_pro", CHECKOUT_URL_AGENCY: "https://www.creem.io/payment/prod_agency" };
+  const params = (url: string | null) => Object.fromEntries(new URL(url!).searchParams);
+
+  it("creem: passes the agency and plan as metadata[...] and adds no email parameter", () => {
+    const url = checkoutUrl("agency", agency, creemEnv)!;
+    expect(url.startsWith("https://www.creem.io/payment/prod_agency?")).toBe(true);
+    expect(params(url)).toEqual({ "metadata[agency_id]": agency.id, "metadata[plan_tier]": "agency" });
+    expect(params(checkoutUrl("pro", agency, creemEnv))).toMatchObject({ "metadata[plan_tier]": "pro" });
+    // Test-mode links live under the same host.
+    expect(params(checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "https://www.creem.io/test/payment/prod_pro" }))).toHaveProperty("metadata[agency_id]");
+  });
+
+  it("polar: passes the agency as reference_id and prefills the email, URL-encoded", () => {
+    const url = checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "https://buy.polar.sh/polar_cl_abc123" })!;
+    expect(params(url)).toEqual({ reference_id: agency.id, customer_email: agency.email });
+    expect(url).toContain("customer_email=owner%2Bbilling%40studio.example");
+  });
+
+  it("stripe: keeps client_reference_id and prefilled_email", () => {
+    const url = checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "https://buy.stripe.com/test_abc" })!;
+    expect(params(url)).toEqual({ client_reference_id: agency.id, prefilled_email: agency.email });
+  });
+
+  it("keeps query parameters already on the configured link", () => {
+    const url = checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "https://www.creem.io/payment/prod_pro?discount_code=LAUNCH" });
+    expect(params(url)).toEqual({ discount_code: "LAUNCH", "metadata[agency_id]": agency.id, "metadata[plan_tier]": "pro" });
+  });
+
+  it("returns null when the plan has no usable link", () => {
+    expect(checkoutUrl("pro", agency, {})).toBeNull();
+    expect(checkoutUrl("agency", agency, { CHECKOUT_URL_PRO: "https://buy.stripe.com/x" })).toBeNull();
+    expect(checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "javascript:alert(1)" })).toBeNull();
+    expect(checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: "creem.io/payment/prod_pro" })).toBeNull();
+  });
+
+  it("picks the provider from BILLING_PROVIDER, then the link's host, then the only configured webhook secret", () => {
+    const custom = new URL("https://pay.studio.example/pro");
+    expect(resolveCheckoutProvider(new URL("https://www.creem.io/payment/p"), {})).toBe("creem");
+    expect(resolveCheckoutProvider(new URL("https://buy.polar.sh/polar_cl_x"), {})).toBe("polar");
+    expect(resolveCheckoutProvider(new URL("https://buy.stripe.com/x"), {})).toBe("stripe");
+    expect(resolveCheckoutProvider(new URL("https://notcreem.io/x"), {})).toBe("stripe");
+    // BILLING_PROVIDER wins even over a recognisable host (a custom checkout domain, for instance).
+    expect(resolveCheckoutProvider(new URL("https://buy.stripe.com/x"), { BILLING_PROVIDER: " Creem " })).toBe("creem");
+    expect(resolveCheckoutProvider(custom, { BILLING_PROVIDER: "polar" })).toBe("polar");
+    expect(resolveCheckoutProvider(custom, { BILLING_PROVIDER: "paypal", CREEM_WEBHOOK_SECRET: "s" })).toBe("creem");
+    expect(resolveCheckoutProvider(custom, { POLAR_WEBHOOK_SECRET: "s" })).toBe("polar");
+    expect(resolveCheckoutProvider(custom, { POLAR_WEBHOOK_SECRET: "s", CREEM_WEBHOOK_SECRET: "s" })).toBe("stripe");
+    expect(resolveCheckoutProvider(custom, {})).toBe("stripe");
+    expect(params(checkoutUrl("pro", agency, { CHECKOUT_URL_PRO: custom.toString(), BILLING_PROVIDER: "creem" }))).toHaveProperty("metadata[agency_id]");
+  });
+
+  it("offers the fixed Creem customer portal link as the place to manage a subscription", () => {
+    const env = { BILLING_PORTAL_URL: "https://creem.io/my-orders/login" };
+    expect(billingPortalUrl("pro", env)).toBe("https://creem.io/my-orders/login");
+    expect(billingPortalUrl("agency", env)).toBe("https://creem.io/my-orders/login");
+    expect(billingPortalUrl("free", env)).toBeNull();
+  });
+});
+
+describe("a checkout link's parameters come back in the webhook and upgrade the right agency", () => {
+  const productEnv = { CREEM_PRODUCT_PRO: "prod_pro", CREEM_PRODUCT_AGENCY: "prod_agency", POLAR_PRODUCT_PRO: "polar_pro", STRIPE_PRICE_PRO: "price_pro" };
+  const planOf = async (db: Db, id: string) => (await db.select().from(agencies).where(eq(agencies.id, id)))[0].planTier;
+  /** What a provider does with a link's `metadata[key]=value` parameters: they become the checkout's metadata object. */
+  const metadataFrom = (url: string) =>
+    Object.fromEntries([...new URL(url).searchParams].flatMap(([key, value]) => (/^metadata\[(.+)\]$/.test(key) ? [[key.slice(9, -1), value]] : [])));
+
+  it("creem: checkout.completed, then a renewal that carries only the subscription", async () => {
+    const { db, agency, user } = await setup();
+    const link = checkoutUrl("agency", { id: agency.id, email: user.email }, { CHECKOUT_URL_AGENCY: "https://www.creem.io/payment/prod_agency" })!;
+    const metadata = metadataFrom(link);
+    expect(metadata).toEqual({ agency_id: agency.id, plan_tier: "agency" });
+
+    const completed = normalizeBillingEvent(
+      "creem",
+      {
+        id: "evt_checkout",
+        eventType: "checkout.completed",
+        object: {
+          id: "ch_1",
+          object: "checkout",
+          product: { id: "prod_agency", object: "product" },
+          customer: { id: "cust_1", object: "customer", email: user.email },
+          subscription: { id: "sub_1", object: "subscription", product: "prod_agency", customer: "cust_1", status: "active", metadata },
+          status: "completed",
+          metadata,
+        },
+      },
+      { env: productEnv },
+    )!;
+    expect(completed).toMatchObject({ action: "activate", agencyId: agency.id, planTier: "agency", customerId: "cust_1", subscriptionId: "sub_1" });
+    expect(await applyBillingEvent(db, completed)).toEqual({ status: "applied", agencyId: agency.id, planTier: "agency" });
+
+    // Creem copies checkout metadata onto the subscription; later events are also matched by the stored subscription id.
+    const paid = normalizeBillingEvent(
+      "creem",
+      { id: "evt_paid", eventType: "subscription.paid", object: { id: "sub_1", object: "subscription", product: { id: "prod_agency" }, customer: { id: "cust_1" }, metadata } },
+      { env: productEnv },
+    )!;
+    expect(await applyBillingEvent(db, paid)).toMatchObject({ status: "applied", planTier: "agency" });
+    const expired = normalizeBillingEvent(
+      "creem",
+      { id: "evt_expired", eventType: "subscription.expired", object: { id: "sub_1", product: "prod_agency", customer: "cust_1" } },
+      { env: productEnv },
+    )!;
+    expect(await applyBillingEvent(db, expired)).toMatchObject({ status: "applied", planTier: "free" });
+    expect(await planOf(db, agency.id)).toBe("free");
+  });
+
+  it("creem: without product ids the plan comes from metadata[plan_tier]", async () => {
+    const { db, agency, user } = await setup();
+    const metadata = metadataFrom(checkoutUrl("pro", { id: agency.id, email: user.email }, { CHECKOUT_URL_PRO: "https://www.creem.io/payment/prod_pro" })!);
+    const event = normalizeBillingEvent(
+      "creem",
+      { id: "evt_1", eventType: "subscription.active", object: { id: "sub_1", product: "prod_pro", customer: "cust_1", metadata } },
+      { env: {} },
+    )!;
+    expect(await applyBillingEvent(db, event)).toEqual({ status: "applied", agencyId: agency.id, planTier: "pro" });
+  });
+
+  it("polar: reference_id from the link arrives as metadata.reference_id on the subscription", async () => {
+    const { db, agency, user } = await setup();
+    const link = new URL(checkoutUrl("pro", { id: agency.id, email: user.email }, { CHECKOUT_URL_PRO: "https://buy.polar.sh/polar_cl_abc" })!);
+    const event = normalizeBillingEvent(
+      "polar",
+      {
+        type: "subscription.active",
+        data: {
+          id: "sub_p",
+          status: "active",
+          product_id: "polar_pro",
+          customer_id: "cust_p",
+          customer: { id: "cust_p", email: link.searchParams.get("customer_email"), external_id: null },
+          metadata: { reference_id: link.searchParams.get("reference_id") },
+        },
+      },
+      { env: productEnv, deliveryId: "msg_1" },
+    )!;
+    expect(event).toMatchObject({ action: "activate", agencyId: agency.id, planTier: "pro" });
+    expect(await applyBillingEvent(db, event)).toEqual({ status: "applied", agencyId: agency.id, planTier: "pro" });
+  });
+
+  it("stripe: client_reference_id links the checkout, and the subscription event sets the plan", async () => {
+    const { db, agency, user } = await setup();
+    const link = new URL(checkoutUrl("pro", { id: agency.id, email: user.email }, { CHECKOUT_URL_PRO: "https://buy.stripe.com/test_abc" })!);
+    const session = normalizeBillingEvent(
+      "stripe",
+      {
+        id: "evt_cs",
+        type: "checkout.session.completed",
+        data: { object: { mode: "subscription", client_reference_id: link.searchParams.get("client_reference_id"), customer: "cus_1", subscription: "sub_1" } },
+      },
+      { env: productEnv },
+    )!;
+    expect(await applyBillingEvent(db, session)).toEqual({ status: "unmatched", reason: "plan" });
+    const subscription = normalizeBillingEvent(
+      "stripe",
+      {
+        id: "evt_sub",
+        type: "customer.subscription.created",
+        data: { object: { id: "sub_1", customer: "cus_1", status: "active", metadata: {}, items: { data: [{ price: { id: "price_pro" } }] } } },
+      },
+      { env: productEnv },
+    )!;
+    expect(await applyBillingEvent(db, subscription)).toEqual({ status: "applied", agencyId: agency.id, planTier: "pro" });
   });
 });
 

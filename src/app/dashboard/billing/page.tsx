@@ -4,6 +4,7 @@ import { PageHeader, PageLoading } from "@/components/ui";
 import { getDb } from "@/db";
 import { PLAN_TIERS, type PlanTier } from "@/db/schema";
 import { requireUser } from "@/lib/auth/session";
+import { checkoutUrl } from "@/lib/billing/checkout";
 import { billingPortalUrl } from "@/lib/env";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
@@ -18,24 +19,6 @@ export default function BillingPage() {
       <Billing />
     </Suspense>
   );
-}
-
-/**
- * Hosted checkout page for a plan, with the agency id attached so the webhook
- * can tell who paid. `client_reference_id` is what Stripe Payment Links read;
- * for Polar or Creem, create the checkout with `metadata.agency_id` instead.
- */
-function checkoutUrl(tier: PlanTier, agencyId: string, email: string): string | null {
-  const base = tier === "pro" ? process.env.CHECKOUT_URL_PRO : tier === "agency" ? process.env.CHECKOUT_URL_AGENCY : undefined;
-  if (!base) return null;
-  try {
-    const url = new URL(base);
-    url.searchParams.set("client_reference_id", agencyId);
-    url.searchParams.set("prefilled_email", email);
-    return url.toString();
-  } catch {
-    return null;
-  }
 }
 
 const FEATURES: Record<PlanTier, MessageKey[]> = {
@@ -79,7 +62,7 @@ async function Billing() {
       <div className="grid gap-4 md:grid-cols-3">
         {PLAN_TIERS.map((tier, rank) => {
           const isCurrent = tier === agency.planTier;
-          const url = checkoutUrl(tier, agency.id, user.email);
+          const url = tier === "free" ? null : checkoutUrl(tier, { id: agency.id, email: user.email });
           return (
             <section key={tier} className={`panel flex flex-col p-6 ${isCurrent ? "border-accent" : ""}`} aria-label={t(`pricing.${tier}.name`)}>
               <div className="flex items-center justify-between gap-2">

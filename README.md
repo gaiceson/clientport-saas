@@ -132,17 +132,29 @@ After a downgrade, existing portals keep working; new ones are blocked until the
 | Polar | Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`); both the current and the legacy key derivation are tried | `POLAR_PRODUCT_PRO` / `POLAR_PRODUCT_AGENCY` |
 | Creem | `creem-signature` (hex HMAC-SHA256 of the raw body) | `CREEM_PRODUCT_PRO` / `CREEM_PRODUCT_AGENCY` |
 
-How an event finds its agency: our agency id is echoed back by the provider (`client_reference_id` on a Stripe checkout session, `metadata.agency_id` elsewhere). The first event stores the provider's customer and subscription ids on the agency, so later events that carry no metadata are matched by those. If no product id is configured, `metadata.plan_tier` (`pro` or `agency`) is used.
+How an event finds its agency: our agency id is echoed back by the provider, in the place each one uses (table below). The first event stores the provider's customer and subscription ids on the agency, so later events that carry no metadata are matched by those.
+
+How an event finds its plan: by the product (Stripe: price) that was bought, matched against the configured ids. `metadata.plan_tier` (`pro` or `agency`) is used only when no product id at all is configured for that provider. **Configure the product ids in production**: on a Creem payment link the metadata is part of a URL the buyer can edit, so without them a buyer could pay for Pro and claim Agency. With them set, an event for any other product changes no plan.
 
 An active or trialing subscription sets `plan_tier`; a deleted, revoked or expired one returns the agency to Free. Each delivery is claimed by inserting its `(provider, event id)` row into `billing_events` before anything else happens. The unique index lets one insert win, so a retried delivery, or the same delivery arriving twice at once, is applied once and the rest are answered `{"status":"duplicate"}`. If applying the event fails, the claim is removed so the provider's retry is processed.
 
 Paying agencies see a "Manage or cancel subscription" button on `/dashboard/billing` when `BILLING_PORTAL_URL` (or the per-plan `BILLING_PORTAL_URL_PRO` / `BILLING_PORTAL_URL_AGENCY`) points at the provider's hosted customer portal; without it the page tells them to use the link in the provider's receipt email. The app does not cancel subscriptions itself: the plan changes when the provider's webhook arrives.
 
-Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT_URL_AGENCY` with `?client_reference_id=<agency id>` appended, which is what Stripe Payment Links expect. For Polar or Creem, create the checkout through their API with `metadata.agency_id` set.
+Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT_URL_AGENCY`, the provider's hosted payment links, with the agency attached the way that provider returns it to the webhook (`src/lib/billing/checkout.ts`):
+
+| Provider | Link | Parameters added | Read back from the webhook as |
+| --- | --- | --- | --- |
+| Creem | Product payment link (`https://www.creem.io/payment/prod_…`) | `metadata[agency_id]`, `metadata[plan_tier]` | `object.metadata.agency_id` on `checkout.completed` and on the subscription events (Creem copies checkout metadata to the subscription) |
+| Polar | Checkout link (`https://buy.polar.sh/polar_cl_…`) | `reference_id`, `customer_email` | `data.metadata.reference_id` on `subscription.*`; also accepted: `metadata.agency_id`, `metadata.referenceId`, `customer.external_id`, `external_customer_id` |
+| Stripe | Payment Link (`https://buy.stripe.com/…`) | `client_reference_id`, `prefilled_email` | `client_reference_id` on `checkout.session.completed` |
+
+The provider is `BILLING_PROVIDER` (`creem`, `polar` or `stripe`) when set. Otherwise it is inferred from the link's host, then from the only provider that has a webhook secret configured, and defaults to Stripe. Set `BILLING_PROVIDER` if you use a custom checkout domain. Creem documents no parameter for prefilling the email on a payment link, so none is sent; a Polar link cannot carry `plan_tier`, so Polar needs `POLAR_PRODUCT_PRO` / `POLAR_PRODUCT_AGENCY`.
+
+For Creem the full set is: `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY`, `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCT_PRO`, `CREEM_PRODUCT_AGENCY`, and `BILLING_PORTAL_URL=https://creem.io/my-orders/login` (Creem's customer portal login, where a customer signs in with the email they paid with). Register `https://<your domain>/api/webhooks/billing` as the webhook URL in the Creem dashboard.
 
 **Before going live:** the signature checks follow each provider's documentation and are tested against signatures generated in this repo. They have not been run against live provider traffic. Send a test event from each provider's dashboard and confirm it is accepted.
 
-Send yourself a local Stripe-style event:
+Send yourself a local Stripe-style event (this one names the plan through `metadata.plan_tier`, so it only upgrades while `STRIPE_PRICE_PRO` / `STRIPE_PRICE_AGENCY` are unset):
 
 ```bash
 node -e '
@@ -209,7 +221,8 @@ In every case `APP_URL` must be set to the public `https://` origin. A productio
 | `S3_FORCE_PATH_STYLE` | No | `true` for stores without per-bucket hostnames (MinIO) |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AGENCY_NAME` | For `db:seed` | Admin account created by the seed script |
 | `ALLOW_SIGNUP` | No | `false` closes public signup; accounts then come from `npm run db:seed`. Default open |
-| `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted checkout pages behind the Upgrade buttons |
+| `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted payment links behind the Upgrade buttons |
+| `BILLING_PROVIDER` | No | `creem`, `polar` or `stripe`: which parameters are added to the payment links. Inferred from the link's host when unset |
 | `BILLING_PORTAL_URL`, `BILLING_PORTAL_URL_PRO`, `BILLING_PORTAL_URL_AGENCY` | No | Provider-hosted page where a paying agency manages or cancels its subscription. Per-plan value wins |
 | `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY` | For Stripe | Webhook signing secret and price ids |
 | `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_PRO`, `POLAR_PRODUCT_AGENCY` | For Polar | Webhook secret and product ids |

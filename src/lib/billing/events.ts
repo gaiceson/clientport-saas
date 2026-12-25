@@ -26,24 +26,33 @@ const asString = (value: unknown): string | null => (typeof value === "string" &
 /** Providers send related objects either expanded (`{ id }`) or as a bare id. */
 const idOf = (value: unknown): string | null => asString(value) ?? asString(asRecord(value).id);
 
+/** The env variables naming each provider's Pro and Agency product (Stripe: price) ids. */
+export const PRODUCT_ID_ENV: Record<BillingProvider, [pro: string, agency: string]> = {
+  stripe: ["STRIPE_PRICE_PRO", "STRIPE_PRICE_AGENCY"],
+  polar: ["POLAR_PRODUCT_PRO", "POLAR_PRODUCT_AGENCY"],
+  creem: ["CREEM_PRODUCT_PRO", "CREEM_PRODUCT_AGENCY"],
+};
+
 /** Maps a provider's product/price id to a plan using the ids configured in the environment. */
 export function tierForProduct(provider: BillingProvider, productId: string | null, env: Env = process.env): PlanTier | null {
   if (!productId) return null;
-  const keys: Record<BillingProvider, [string, string]> = {
-    stripe: ["STRIPE_PRICE_PRO", "STRIPE_PRICE_AGENCY"],
-    polar: ["POLAR_PRODUCT_PRO", "POLAR_PRODUCT_AGENCY"],
-    creem: ["CREEM_PRODUCT_PRO", "CREEM_PRODUCT_AGENCY"],
-  };
-  const [proKey, agencyKey] = keys[provider];
+  const [proKey, agencyKey] = PRODUCT_ID_ENV[provider];
   if (env[proKey] && env[proKey] === productId) return "pro";
   if (env[agencyKey] && env[agencyKey] === productId) return "agency";
   return null;
 }
 
-/** A configured product id wins; `metadata.plan_tier` (set by us at checkout) is the fallback. */
+/**
+ * The plan an event pays for. When product ids are configured for the provider,
+ * only the product that was actually bought counts. `metadata.plan_tier` is a
+ * fallback for setups without product ids, and a weak one: on a Creem payment
+ * link the metadata is part of a URL the buyer can edit, so it must never
+ * outrank what was paid for.
+ */
 function resolveTier(provider: BillingProvider, productId: string | null, metadata: Json, env: Env): PlanTier | null {
   const fromProduct = tierForProduct(provider, productId, env);
   if (fromProduct) return fromProduct;
+  if (PRODUCT_ID_ENV[provider].some((key) => env[key]?.trim())) return null;
   return isPlanTier(metadata.plan_tier) && metadata.plan_tier !== "free" ? metadata.plan_tier : null;
 }
 
@@ -109,7 +118,16 @@ function parsePolar(payload: Json, env: Env, deliveryId: string | null): Billing
   return {
     ...base,
     action,
-    agencyId: asString(metadata.agency_id) ?? asString(asRecord(data.customer).external_id),
+    // `agency_id` when the checkout was created through the API with our metadata. A checkout link
+    // can only carry `reference_id`, which Polar stores in the metadata (its SDK adapters write
+    // `referenceId`). Last, the customer's external id, for stores that set it to our agency id.
+    agencyId:
+      asString(metadata.agency_id) ??
+      asString(metadata.reference_id) ??
+      asString(metadata.referenceId) ??
+      asString(asRecord(data.customer).external_id) ??
+      asString(data.external_customer_id) ??
+      asString(data.customer_external_id),
     customerId: asString(data.customer_id) ?? idOf(data.customer),
     subscriptionId: asString(data.id),
     planTier: resolveTier("polar", asString(data.product_id) ?? idOf(data.product), metadata, env),
