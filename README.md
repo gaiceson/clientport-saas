@@ -87,7 +87,11 @@ The schema lives in `src/db/schema.ts`; SQL migrations are in `drizzle/`. The ap
 | `libsql` | Turso or any libSQL server | `DATABASE_URL=libsql://<db>.turso.io`, `DATABASE_AUTH_TOKEN=...` |
 | `d1` | Cloudflare D1 | Binding named by `D1_BINDING` (default `DB`) |
 
-If `DB_DRIVER` is unset, a `libsql://` or `https://` URL selects libSQL and anything else selects better-sqlite3.
+Leave `DB_DRIVER` unset unless you need to force a choice: a `libsql://`, `https://` or `wss://` URL selects libSQL and anything else selects better-sqlite3. Contradictions are rejected with a message that says what to change: `DB_DRIVER=better-sqlite3` with a remote URL, or a remote libSQL URL without `DATABASE_AUTH_TOKEN` (a server on `localhost`, such as `turso dev`, is exempt).
+
+### Startup check
+
+`src/instrumentation.ts` runs `validateEnv()` (`src/lib/env.ts`) once when the server starts, and the server refuses to start if the configuration is invalid, listing every problem: an unknown or contradictory database driver, missing `S3_*` values for `STORAGE_DRIVER=s3`, or no `APP_URL` in production. An `http://` `APP_URL` in production only logs a warning (cookies are then not marked Secure). The check is skipped during `next build`, so building needs no runtime secrets.
 
 Two rules keep the code portable across the three: every query is awaited, and nothing uses `db.transaction()` (its callback is synchronous on better-sqlite3 and it is not available on D1).
 
@@ -162,22 +166,22 @@ The app needs a Node.js runtime, a database, and somewhere to keep uploaded file
 
 **A Node server with a disk** (VPS, Fly.io, Railway, Render): keep the defaults (`STORAGE_DRIVER=local`). Point `DATABASE_URL` and `UPLOAD_DIR` at a persistent volume, run `npm run db:migrate`, then `npm run build && npm start`.
 
-**Serverless Node (for example Vercel) with Turso**: set `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, and run `npm run db:migrate` against the production database from CI or your machine. `STORAGE_DRIVER=s3` is required here: a serverless filesystem is discarded between requests, so files written by the local driver are lost. Create a private bucket (AWS S3 or Cloudflare R2) and set `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, plus `S3_ENDPOINT` for R2.
+**Serverless Node (for example Vercel) with Turso**: set `DATABASE_URL` (`libsql://…`; the driver follows from it) and `DATABASE_AUTH_TOKEN`, and run `npm run db:migrate` against the production database from CI or your machine. `STORAGE_DRIVER=s3` is required here: a serverless filesystem is discarded between requests, so files written by the local driver are lost. Create a private bucket (AWS S3 or Cloudflare R2) and set `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, plus `S3_ENDPOINT` for R2.
 
 Uploads travel through a server action, so the host's request-body limit applies before the app's 10 MB limit does. Vercel Functions cap request bodies at 4.5 MB; larger files are rejected by the platform there.
 
 **Cloudflare Workers with D1**: set `DB_DRIVER=d1` and bind the database as `DB`. The D1 code path reads the binding from the request context that the OpenNext Cloudflare adapter provides. This path is implemented but has not been run in this repo, and uploads need an R2 implementation of `FileStorage`. If the adapter does not support Cache Components, set `cacheComponents: false` in `next.config.ts`; the app does not use `use cache`, so it runs the same way.
 
-In every case set `APP_URL` to the public `https://` origin.
+In every case `APP_URL` must be set to the public `https://` origin. A production server does not start without it.
 
 ### Environment variables
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `APP_URL` | Production | Public origin; used for portal links and to mark cookies Secure |
-| `DB_DRIVER` | No | `better-sqlite3` (default), `libsql` or `d1` |
+| `APP_URL` | Production | Public `https://` origin. Portal links are built from it; `http://` turns off Secure cookies. The server does not start in production without it |
+| `DB_DRIVER` | No | Normally unset (inferred from `DATABASE_URL`). `better-sqlite3`, `libsql` or `d1` to force one |
 | `DATABASE_URL` | No | `file:` path or `libsql://` URL. Default `file:./.data/clientport.db` |
-| `DATABASE_AUTH_TOKEN` | libSQL | Turso auth token |
+| `DATABASE_AUTH_TOKEN` | Remote libSQL | Turso auth token |
 | `D1_BINDING` | No | D1 binding name. Default `DB` |
 | `STORAGE_DRIVER` | Serverless | `local` (default) or `s3`. Use `s3` wherever the filesystem does not persist |
 | `UPLOAD_DIR` | No | `local` driver: where uploads are written. Default `./.data/uploads` |

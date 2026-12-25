@@ -20,14 +20,34 @@ export const DEFAULT_DATABASE_URL = "file:./.data/clientport.db";
 
 type Env = Record<string, string | undefined>;
 
+const REMOTE_URL = /^(libsql|https?|wss?):/i;
+/** A libSQL server on this machine (`turso dev`, sqld) normally runs without a token. */
+const LOOPBACK_URL = /^[a-z]+:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
+
+/**
+ * Picks the driver and rejects combinations that could only fail later with a
+ * confusing error: a remote URL handed to better-sqlite3, or a remote libSQL
+ * database without its auth token.
+ */
 export function resolveDriver(env: Env = process.env): DbDriver {
   const explicit = env.DB_DRIVER?.trim();
-  if (explicit) {
-    if ((DB_DRIVERS as readonly string[]).includes(explicit)) return explicit as DbDriver;
+  if (explicit && !(DB_DRIVERS as readonly string[]).includes(explicit)) {
     throw new Error(`Unknown DB_DRIVER "${explicit}". Use one of: ${DB_DRIVERS.join(", ")}.`);
   }
+  const url = env.DATABASE_URL?.trim() ?? "";
+  const remote = REMOTE_URL.test(url);
   // A remote URL can only be libSQL/Turso; anything else is a local file.
-  return /^(libsql|https?|wss?):/.test(env.DATABASE_URL ?? "") ? "libsql" : "better-sqlite3";
+  const driver = (explicit as DbDriver | undefined) ?? (remote ? "libsql" : "better-sqlite3");
+
+  if (driver === "better-sqlite3" && remote) {
+    throw new Error(
+      "DATABASE_URL is a remote libSQL URL, which better-sqlite3 cannot open. Use DB_DRIVER=libsql (or leave DB_DRIVER unset) for a remote libSQL URL.",
+    );
+  }
+  if (driver === "libsql" && remote && !LOOPBACK_URL.test(url) && !env.DATABASE_AUTH_TOKEN?.trim()) {
+    throw new Error("DATABASE_AUTH_TOKEN is required when DATABASE_URL points at a remote libSQL database.");
+  }
+  return driver;
 }
 
 /** Turns `file:./x.db` (or a bare path) into a filesystem path. `:memory:` passes through. */

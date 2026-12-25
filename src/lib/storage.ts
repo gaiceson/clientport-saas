@@ -133,20 +133,23 @@ export class S3FileStorage implements FileStorage {
 }
 
 export const STORAGE_DRIVERS = ["local", "s3"] as const;
+export type StorageDriver = (typeof STORAGE_DRIVERS)[number];
+
+export function resolveStorageDriver(env: Env = process.env): StorageDriver {
+  const driver = env.STORAGE_DRIVER?.trim() || "local";
+  if ((STORAGE_DRIVERS as readonly string[]).includes(driver)) return driver as StorageDriver;
+  throw new Error(`Unknown STORAGE_DRIVER "${driver}". Use one of: ${STORAGE_DRIVERS.join(", ")}.`);
+}
 
 const globalForStorage = globalThis as { __clientportS3?: { key: string; storage: S3FileStorage } };
 
 export function getStorage(env: Env = process.env): FileStorage {
-  const driver = env.STORAGE_DRIVER?.trim() || "local";
-  if (driver === "local") return new LocalFileStorage(env.UPLOAD_DIR ?? "./.data/uploads");
-  if (driver === "s3") {
-    const config = s3ConfigFromEnv(env);
-    // One client per process: it holds the connection pool.
-    const key = JSON.stringify(config);
-    if (globalForStorage.__clientportS3?.key !== key) globalForStorage.__clientportS3 = { key, storage: new S3FileStorage(config) };
-    return globalForStorage.__clientportS3.storage;
-  }
-  throw new Error(`Unknown STORAGE_DRIVER "${driver}". Use one of: ${STORAGE_DRIVERS.join(", ")}.`);
+  if (resolveStorageDriver(env) === "local") return new LocalFileStorage(env.UPLOAD_DIR ?? "./.data/uploads");
+  const config = s3ConfigFromEnv(env);
+  // One client per process: it holds the connection pool.
+  const key = JSON.stringify(config);
+  if (globalForStorage.__clientportS3?.key !== key) globalForStorage.__clientportS3 = { key, storage: new S3FileStorage(config) };
+  return globalForStorage.__clientportS3.storage;
 }
 
 /** Keeps a client-supplied file name displayable and safe to put in a Content-Disposition header. */

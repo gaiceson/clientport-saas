@@ -1,0 +1,53 @@
+import { resolveDriver } from "@/db";
+import { resolveStorageDriver, s3ConfigFromEnv } from "@/lib/storage";
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Checks the configuration once at startup, so a missing or contradictory
+ * variable stops the server with every problem listed instead of surfacing as
+ * a failed request later. Returns warnings for settings that work but are
+ * probably not what a production deployment wants.
+ */
+export function validateEnv(env: Env = process.env): { warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const attempt = <T>(check: () => T): T | undefined => {
+    try {
+      return check();
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const dbDriver = attempt(() => resolveDriver(env));
+  const storageDriver = attempt(() => resolveStorageDriver(env));
+  if (storageDriver === "s3") attempt(() => s3ConfigFromEnv(env));
+
+  const production = env.NODE_ENV === "production";
+  const appUrl = env.APP_URL?.trim();
+  if (appUrl) {
+    let protocol: string | undefined;
+    try {
+      protocol = new URL(appUrl).protocol;
+    } catch {
+      // handled below
+    }
+    if (protocol !== "http:" && protocol !== "https:") {
+      errors.push(`APP_URL must be a full origin such as https://portal.example.com (got "${appUrl}").`);
+    } else if (production && protocol === "http:") {
+      warnings.push("APP_URL uses http://, so session cookies are not marked Secure. Use your https:// origin in production.");
+    }
+  } else if (production) {
+    errors.push("APP_URL is required in production. Set it to the public https:// origin of the app; portal links are built from it.");
+  }
+
+  // Vercel sets VERCEL=1. Its filesystem does not persist, which rules out the two local defaults.
+  if (env.VERCEL) {
+    if (dbDriver === "better-sqlite3") warnings.push("The SQLite file database does not persist on Vercel. Point DATABASE_URL at Turso/libSQL.");
+    if (storageDriver === "local") warnings.push("Local file storage does not persist on Vercel. Set STORAGE_DRIVER=s3.");
+  }
+
+  if (errors.length) throw new Error(`Invalid environment configuration:\n${errors.map((message) => `  - ${message}`).join("\n")}`);
+  return { warnings };
+}

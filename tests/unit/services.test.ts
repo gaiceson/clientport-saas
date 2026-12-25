@@ -61,8 +61,8 @@ describe("database driver selection", () => {
   });
 
   it("infers libSQL from a remote URL", () => {
-    expect(resolveDriver({ DATABASE_URL: "libsql://clientport.turso.io" })).toBe("libsql");
-    expect(resolveDriver({ DATABASE_URL: "https://clientport.turso.io" })).toBe("libsql");
+    expect(resolveDriver({ DATABASE_URL: "libsql://clientport.turso.io", DATABASE_AUTH_TOKEN: "token" })).toBe("libsql");
+    expect(resolveDriver({ DATABASE_URL: "https://clientport.turso.io", DATABASE_AUTH_TOKEN: "token" })).toBe("libsql");
   });
 
   it("honours an explicit driver and rejects unknown ones", () => {
