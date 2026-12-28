@@ -14,6 +14,7 @@ import {
   addMilestone,
   archiveProject,
   createProject,
+  createSampleProject,
   deleteChecklistItem,
   deleteInvoice,
   deleteMilestone,
@@ -54,6 +55,21 @@ export async function createProjectAction(_previous: ActionState, formData: Form
       ...(clientId ? { clientId } : { clientName: field(formData, "clientName", 160), contactEmail: field(formData, "contactEmail", 254) }),
       budgetMinor,
       currency,
+    });
+    return { redirectTo: `/dashboard/projects/${project.id}` };
+  });
+}
+
+/** "Try a sample portal" on the empty dashboard: one click, and the agency lands on a project that is already under way. */
+export async function createSampleProjectAction(): Promise<ActionState> {
+  return runAction(async (t, locale) => {
+    const { agency } = await requireUser();
+    const { project } = await createSampleProject(await getDb(), agency, {
+      locale,
+      projectName: t("sample.projectName"),
+      clientName: t("sample.clientName"),
+      answer: t("sample.answer"),
+      note: t("sample.note"),
     });
     return { redirectTo: `/dashboard/projects/${project.id}` };
   });

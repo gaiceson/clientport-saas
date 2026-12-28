@@ -28,7 +28,7 @@ import { expiryFromPreset, generatePortalToken, isLinkActive, linkState, type Ex
 import { computeProgress, pendingClientActions, type PendingAction, type Progress } from "@/lib/progress";
 import type { FileStorage } from "@/lib/storage";
 import { getTemplate, splitBudget } from "@/lib/templates";
-import { isCurrency, isEmail, safeHttpUrl } from "@/lib/validation";
+import { defaultCurrency, isCurrency, isEmail, parseAmountToMinor, safeHttpUrl } from "@/lib/validation";
 import { ServiceError } from "./errors";
 
 export const BLANK_TEMPLATE = "blank";
@@ -260,7 +260,22 @@ export type CreateProjectInput = {
   /** Total budget in minor units; split across the template's invoices. */
   budgetMinor?: number;
   currency?: string;
+  /** Set only by `createSampleProject`. */
+  isSample?: boolean;
 };
+
+/**
+ * A sample never stands in the way of real work. It holds a portal slot like
+ * any project, so on a full plan (Free has one slot) it is archived when a
+ * real project is created, instead of the plan limit turning that project away.
+ */
+async function makeRoomForRealProject(db: Db, agency: Pick<Agency, "id" | "planTier">, now: Date): Promise<void> {
+  if (canActivatePortal(agency.planTier, await countActivePortals(db, agency.id, now))) return;
+  await db
+    .update(projects)
+    .set({ status: "archived" })
+    .where(and(eq(projects.agencyId, agency.id), eq(projects.isSample, true), eq(projects.status, "active")));
+}
 
 export async function createProject(
   db: Db,
@@ -276,12 +291,20 @@ export async function createProject(
   if (!isCurrency(currency)) throw new ServiceError("invalidAmount");
 
   // Every project gets a portal, so the plan limit is enforced before anything is written.
+  if (!input.isSample) await makeRoomForRealProject(db, agency, now);
   await assertPortalCapacity(db, agency, now);
 
   const client = await resolveClient(db, agency.id, input);
   const [project] = await db
     .insert(projects)
-    .values({ agencyId: agency.id, clientId: client.id, name, templateKey: template?.key ?? null, createdAt: now })
+    .values({
+      agencyId: agency.id,
+      clientId: client.id,
+      name,
+      templateKey: template?.key ?? null,
+      isSample: input.isSample ?? false,
+      createdAt: now,
+    })
     .returning();
 
   if (template) {
@@ -328,6 +351,80 @@ export async function createProject(
   const link = await issueLink(db, project.id, null, now);
   await confirmPortalCapacity(db, agency, now, () => retireProject(db, project.id, link.id, now));
   return { project, link };
+}
+
+/** What the sample project is budgeted at, per currency, as typed into the budget field. */
+const SAMPLE_BUDGET: Record<string, string> = { USD: "6000", KRW: "6000000", JPY: "600000" };
+
+/**
+ * The example project behind "Try a sample portal": a website project that is
+ * already under way, so both the agency's page and the client's portal have
+ * something to show. One written answer is in, the first milestone waits for
+ * the client's approval, and the deposit is paid.
+ *
+ * An agency has at most one live sample: asking again returns the one it has.
+ */
+export async function createSampleProject(
+  db: Db,
+  agency: Pick<Agency, "id" | "planTier">,
+  input: {
+    locale: Locale;
+    projectName: string;
+    clientName: string;
+    /** The client's answer to the first written question. */
+    answer: string;
+    /** The agency's note on the milestone put up for approval. */
+    note: string;
+  },
+  now: Date = new Date(),
+): Promise<{ project: Project; link: PortalLink | null; created: boolean }> {
+  const [existing] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.agencyId, agency.id), eq(projects.isSample, true), eq(projects.status, "active")));
+  if (existing) return { project: existing, link: await getCurrentLink(db, existing.id), created: false };
+
+  const currency = defaultCurrency(input.locale);
+  const { project, link } = await createProject(
+    db,
+    agency,
+    {
+      projectName: input.projectName,
+      templateKey: "web",
+      locale: input.locale,
+      clientName: input.clientName,
+      budgetMinor: parseAmountToMinor(SAMPLE_BUDGET[currency] ?? SAMPLE_BUDGET.USD, currency) ?? 0,
+      currency,
+      isSample: true,
+    },
+    now,
+  );
+
+  const [answered] = await db
+    .select()
+    .from(checklistItems)
+    .where(and(eq(checklistItems.projectId, project.id), eq(checklistItems.type, "text")))
+    .orderBy(asc(checklistItems.sortOrder))
+    .limit(1);
+  if (answered) {
+    await db
+      .update(checklistItems)
+      .set({ status: "done", responseText: input.answer.trim().slice(0, 5000), completedAt: now })
+      .where(eq(checklistItems.id, answered.id));
+  }
+
+  const [first] = await db.select().from(milestones).where(eq(milestones.projectId, project.id)).orderBy(asc(milestones.sortOrder)).limit(1);
+  if (first) await saveMilestoneDeliverable(db, agency.id, first.id, { note: input.note, requestApproval: true });
+
+  const [deposit] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.projectId, project.id), eq(invoices.kind, "deposit")))
+    .orderBy(asc(invoices.sortOrder))
+    .limit(1);
+  if (deposit) await db.update(invoices).set({ status: "paid", paidAt: now }).where(eq(invoices.id, deposit.id));
+
+  return { project, link, created: true };
 }
 
 /** Copies a project's checklist, milestones and invoice schedule into a new project with everything reset. */

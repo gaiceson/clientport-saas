@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { PageHeader, PageLoading, ProgressTrack } from "@/components/ui";
 import { getDb } from "@/db";
 import { requireUser } from "@/lib/auth/session";
 import { getI18n } from "@/lib/i18n/server";
 import { PLANS } from "@/lib/plans";
 import { countActivePortals, listProjectOverviews } from "@/lib/services/projects";
+import { createSampleProjectAction } from "./actions";
 
 export default function DashboardPage() {
   return (
@@ -47,23 +49,46 @@ async function Overview() {
         </Link>
       </PageHeader>
 
-      <dl className="panel grid grid-cols-2 divide-line md:grid-cols-4 md:divide-x">
-        {stats.map((stat) => (
-          <div key={stat.label} className="px-5 py-4">
-            <dt className="text-[13px] text-muted">{stat.label}</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* With no projects every number would be zero, so the first screen explains the product instead. */}
+      {projects.length === 0 ? null : (
+        <dl className="panel grid grid-cols-2 divide-line md:grid-cols-4 md:divide-x" data-testid="dashboard-stats">
+          {stats.map((stat) => (
+            <div key={stat.label} className="px-5 py-4">
+              <dt className="text-[13px] text-muted">{stat.label}</dt>
+              <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {projects.length === 0 ? (
-        <div className="panel mt-6 px-6 py-12 text-center">
-          <h2 className="text-lg font-semibold">{t("dash.empty.title")}</h2>
-          <p className="mx-auto mt-2 max-w-[46ch] text-muted">{t("dash.empty.body")}</p>
-          <Link href="/dashboard/projects/new" className="btn-primary mt-5">
-            {t("dash.newProject")}
-          </Link>
-        </div>
+        <section className="panel px-6 py-8 sm:px-8 sm:py-10" aria-labelledby="onboarding-heading" data-testid="onboarding">
+          <h2 id="onboarding-heading" className="text-xl font-semibold tracking-tight">
+            {t("dash.empty.title")}
+          </h2>
+          <p className="mt-2 max-w-[62ch] text-muted" data-testid="onboarding-intro">
+            {t("dash.onboarding.intro")}
+          </p>
+          <ol className="mt-7 grid gap-6 md:grid-cols-3">
+            {(["1", "2", "3"] as const).map((step) => (
+              <li key={step} className="border-t-2 border-ink pt-3" data-testid="onboarding-step">
+                <span className="text-sm font-semibold text-muted tabular-nums">{step}</span>
+                <h3 className="mt-1 font-semibold">{t(`dash.onboarding.step.${step}.title`)}</h3>
+                <p className="mt-1 text-sm text-muted">{t(`dash.onboarding.step.${step}.body`)}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-8 flex flex-wrap items-start gap-3">
+            <Link href="/dashboard/projects/new" className="btn-primary px-5 py-2">
+              <span aria-hidden="true">+</span>
+              {t("dash.onboarding.create")}
+            </Link>
+            <ActionForm action={createSampleProjectAction} label={t("dash.onboarding.sample")}>
+              <SubmitButton variant="secondary">{t("dash.onboarding.sample")}</SubmitButton>
+            </ActionForm>
+          </div>
+          <p className="mt-3 max-w-[62ch] text-[13px] text-muted">{t("dash.onboarding.sampleHint")}</p>
+        </section>
       ) : (
         <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="panel overflow-x-auto" aria-labelledby="projects-heading">
@@ -97,6 +122,7 @@ async function Overview() {
                         <Link href={`/dashboard/projects/${project.id}`} className="font-medium text-ink hover:underline">
                           {project.name}
                         </Link>
+                        {project.isSample ? <span className="badge-neutral ml-2">{t("proj.sample.badge")}</span> : null}
                         <div className="text-[13px] text-muted">{client.name}</div>
                       </th>
                       <td className="w-48 px-3 py-3.5">

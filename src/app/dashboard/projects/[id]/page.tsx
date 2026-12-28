@@ -74,6 +74,23 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </div>
 
+      {project.isSample && !archived ? (
+        <section className="mb-6 rounded-lg border border-accent bg-accent-soft px-5 py-4" aria-labelledby="sample-heading" data-testid="sample-banner">
+          <h2 id="sample-heading" className="font-semibold text-accent-strong">
+            {t("proj.sample.title")}
+          </h2>
+          <p className="mt-1 max-w-[78ch] text-sm">{t("proj.sample.body")}</p>
+          {bundle.link && linkState(bundle.link) === "active" ? (
+            <p className="mt-3">
+              <a href={portalPath(bundle.link.token)} target="_blank" rel="noreferrer" className="btn-primary" data-testid="sample-open-portal">
+                {t("proj.sample.open")}
+              </a>
+            </p>
+          ) : null}
+          <p className="mt-3 max-w-[78ch] text-[13px] text-muted">{t("proj.sample.room")}</p>
+        </section>
+      ) : null}
+
       {archived ? (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-strong bg-wait-soft px-5 py-3">
           <p className="text-sm text-wait">{t("proj.archivedBanner")}</p>

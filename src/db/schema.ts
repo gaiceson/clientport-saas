@@ -111,6 +111,8 @@ export const projects = sqliteTable(
       .references(() => clients.id),
     name: text("name").notNull(),
     templateKey: text("template_key"),
+    /** The example project from the empty dashboard. It gives up its portal slot when a real project needs it. */
+    isSample: integer("is_sample", { mode: "boolean" }).notNull().default(false),
     status: text("status", { enum: PROJECT_STATUSES }).notNull().default("active"),
     createdAt: createdAt(),
   },
