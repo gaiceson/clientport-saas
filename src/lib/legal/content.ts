@@ -253,7 +253,7 @@ function privacyEn(): LegalDocument {
           {
             list: [
               "Account data: your agency's name, your name, your work email address, and your password. The password is stored only as a salted hash; we cannot read it.",
-              "If you sign in with Google or Kakao: the account identifier, email address and display name that the provider shares with us. We never receive your Google or Kakao password, and we do not keep the provider's access token after sign-in.",
+              "If you sign in with Google, Microsoft, GitHub or Kakao: the account identifier, email address and display name that the provider shares with us. We never receive your password for that provider, and we do not keep the provider's access token after sign-in.",
               "What you add: client company names and contact emails, projects, checklists, milestones, deliverable links, invoice schedules, and your logo link and brand color.",
               "What your clients add through a portal: uploaded files, written answers, approvals and revision comments.",
               `Subscription data: your plan, and the customer and subscription identifiers ${f.provider} gives us. Card details are entered on ${f.provider}'s checkout and never reach us.`,
@@ -302,7 +302,7 @@ function privacyEn(): LegalDocument {
           {
             list: [
               "cp_session: keeps you signed in. Set when you log in, readable only by the server, and valid for up to 30 days.",
-              "cp_oauth_state: set only while you sign in with Google or Kakao, to confirm that the reply comes from the browser that started the sign-in. Removed when the sign-in finishes, or after 10 minutes.",
+              "cp_oauth_state: set only while you sign in with Google, Microsoft, GitHub or Kakao, to confirm that the reply comes from the browser that started the sign-in. Removed when the sign-in finishes, or after 10 minutes.",
               "lang: remembers the language you chose. Kept for one year. The same choice is also saved in your browser's local storage under the same name, so it can be restored if the cookie is cleared.",
             ],
           },
@@ -361,7 +361,7 @@ function privacyKo(): LegalDocument {
           {
             list: [
               "계정 정보: 에이전시 이름, 이름, 업무용 이메일 주소, 비밀번호. 비밀번호는 솔트를 적용한 해시로만 저장되며 회사는 이를 알 수 없습니다.",
-              "Google 또는 카카오로 로그인하는 경우: 해당 서비스가 회사에 제공하는 계정 식별자, 이메일 주소, 표시 이름. 회사는 Google·카카오 비밀번호를 전달받지 않으며, 로그인 이후 해당 서비스의 접근 토큰을 보관하지 않습니다.",
+              "Google, Microsoft, GitHub 또는 카카오로 로그인하는 경우: 해당 서비스가 회사에 제공하는 계정 식별자, 이메일 주소, 표시 이름. 회사는 해당 서비스의 비밀번호를 전달받지 않으며, 로그인 이후 해당 서비스의 접근 토큰을 보관하지 않습니다.",
               "이용자가 등록하는 정보: 고객사 이름과 담당자 이메일, 프로젝트, 체크리스트, 마일스톤, 산출물 링크, 청구 일정, 로고 링크와 브랜드 색상",
               "이용자의 고객이 포털에서 등록하는 정보: 업로드한 파일, 작성한 답변, 승인 및 수정 요청 내용",
               `구독 정보: 요금제, ${f.provider}가 회사에 전달하는 고객 식별자와 구독 식별자. 카드 정보는 ${f.provider}의 결제 화면에서 입력되며 회사에 전달되지 않습니다.`,
@@ -410,7 +410,7 @@ function privacyKo(): LegalDocument {
           {
             list: [
               "cp_session: 로그인 상태를 유지합니다. 로그인 시 설정되며 서버만 읽을 수 있고 최대 30일간 유효합니다.",
-              "cp_oauth_state: Google 또는 카카오로 로그인하는 동안에만 설정되며, 로그인을 시작한 브라우저로 응답이 돌아왔는지 확인하는 데 사용됩니다. 로그인이 끝나면 삭제되고, 그렇지 않으면 10분 후 만료됩니다.",
+              "cp_oauth_state: Google, Microsoft, GitHub 또는 카카오로 로그인하는 동안에만 설정되며, 로그인을 시작한 브라우저로 응답이 돌아왔는지 확인하는 데 사용됩니다. 로그인이 끝나면 삭제되고, 그렇지 않으면 10분 후 만료됩니다.",
               "lang: 선택한 언어를 기억합니다. 1년간 보관됩니다. 쿠키가 지워져도 복원할 수 있도록 같은 값이 브라우저의 로컬 스토리지에도 같은 이름으로 저장됩니다.",
             ],
           },

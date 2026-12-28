@@ -9,7 +9,8 @@ export const FEEDBACK_ACTIONS = ["submitted", "approved", "revision_requested"] 
 export const INVOICE_KINDS = ["deposit", "interim", "final", "other"] as const;
 export const INVOICE_STATUSES = ["scheduled", "due", "paid"] as const;
 export const BILLING_PROVIDERS = ["stripe", "polar", "creem"] as const;
-export const OAUTH_PROVIDERS = ["google", "kakao"] as const;
+/** Also the order of the login buttons (Kakao moves to the front for Korean readers). */
+export const OAUTH_PROVIDERS = ["google", "microsoft", "github", "kakao"] as const;
 
 const id = () =>
   text("id")
@@ -50,7 +51,7 @@ export const users = sqliteTable(
 );
 
 /**
- * A Google or Kakao account that signs a user in. Looked up by the provider's
+ * A Google, Microsoft, GitHub or Kakao account that signs a user in. Looked up by the provider's
  * own stable user id, never by email, so a changed address at the provider
  * still reaches the same user.
  */

@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { LocaleScope, Wordmark } from "@/components/ui";
 import { OAUTH_PROVIDER_NAMES } from "@/lib/auth/oauth";
 import { getCurrentUser } from "@/lib/auth/session";
-import type { Translator } from "@/lib/i18n/dictionaries";
+import type { Locale, Translator } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
 import { paidTierFromParam, PLANS, postAuthPath, type PaidTier } from "@/lib/plans";
 
@@ -44,7 +44,7 @@ export async function AuthShell({
 }: {
   title: (t: Translator) => string;
   searchParams: AuthQuery;
-  children: (t: Translator, context: { plan: PaidTier | null; planQuery: string }) => ReactNode;
+  children: (t: Translator, context: { locale: Locale; plan: PaidTier | null; planQuery: string }) => ReactNode;
 }) {
   const query = await searchParams;
   const plan = paidTierFromParam(first(query.plan));
@@ -72,7 +72,7 @@ export async function AuthShell({
               {t("auth.planNote", { plan: t(`pricing.${plan}.name`), price: `$${PLANS[plan].priceMonthly}` })}
             </p>
           ) : null}
-          {children(t, { plan, planQuery: plan ? `?plan=${plan}` : "" })}
+          {children(t, { locale, plan, planQuery: plan ? `?plan=${plan}` : "" })}
         </div>
       </main>
       <SiteFooter locale={locale} t={t} />

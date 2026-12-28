@@ -66,37 +66,72 @@ test.describe("Korean landing page on a 375px phone", () => {
 });
 
 test.describe("social login", () => {
-  test("Google and Kakao buttons sit above the email form on the login and signup pages", async ({ page, context }) => {
+  test("Google, Microsoft, GitHub and Kakao buttons sit above the email form on the login and signup pages", async ({ page, context }) => {
+    const buttons = page.getByTestId("social-login").getByRole("link");
     for (const path of ["/login", "/signup"]) {
       await page.goto(path);
-      const google = page.getByRole("link", { name: "Continue with Google" });
-      const kakao = page.getByRole("link", { name: "Continue with Kakao" });
-      await expect(google, path).toHaveAttribute("href", "/api/auth/oauth/google");
-      await expect(kakao, path).toHaveAttribute("href", "/api/auth/oauth/kakao");
-      await expect(kakao, path).toHaveCSS("background-color", "rgb(254, 229, 0)");
-      await expect(google, path).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(buttons, path).toHaveText(["Continue with Google", "Continue with Microsoft", "Continue with GitHub", "Continue with Kakao"]);
+      for (const [index, provider] of ["google", "microsoft", "github", "kakao"].entries()) {
+        await expect(buttons.nth(index), path).toHaveAttribute("href", `/api/auth/oauth/${provider}`);
+      }
+      await expect(buttons.nth(0), path).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(buttons.nth(1), path).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(buttons.nth(2), path).toHaveCSS("background-color", "rgb(36, 41, 47)");
+      await expect(buttons.nth(3), path).toHaveCSS("background-color", "rgb(254, 229, 0)");
 
-      const [googleBox, kakaoBox, emailBox] = await Promise.all(
-        [google, kakao, page.getByRole("textbox", { name: "Work email" })].map((part) => part.boundingBox()),
-      );
-      expect(googleBox!.y, path).toBeLessThan(kakaoBox!.y);
-      expect(kakaoBox!.y + kakaoBox!.height, path).toBeLessThan(emailBox!.y);
+      // One under the other, all of them above the first field of the form.
+      const boxes = await Promise.all((await buttons.all()).map((button) => button.boundingBox()));
+      const firstField = await page.getByRole("textbox").first().boundingBox();
+      for (const [index, box] of boxes.entries()) {
+        if (index > 0) expect(box!.y, path).toBeGreaterThanOrEqual(boxes[index - 1]!.y + boxes[index - 1]!.height);
+        expect(box!.y + box!.height, path).toBeLessThan(firstField!.y);
+      }
     }
 
     // The old warning is gone from the signup form.
     await expect(page.getByTestId("signup-no-recovery")).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText(/password reset|email verification/i);
 
+    // Korean readers get Kakao first; the plan in the link rides along on every button.
     await korean(context);
     await page.goto("/signup?plan=agency");
-    await expect(page.getByRole("link", { name: "Google 로그인" })).toHaveAttribute("href", "/api/auth/oauth/google?plan=agency");
-    await expect(page.getByRole("link", { name: "카카오 로그인" })).toHaveAttribute("href", "/api/auth/oauth/kakao?plan=agency");
+    await expect(buttons).toHaveText(["카카오 로그인", "Google 로그인", "Microsoft 로그인", "GitHub 로그인"]);
+    for (const [index, provider] of ["kakao", "google", "microsoft", "github"].entries()) {
+      await expect(buttons.nth(index)).toHaveAttribute("href", `/api/auth/oauth/${provider}?plan=agency`);
+    }
+    await expect(buttons.first()).toHaveCSS("background-color", "rgb(254, 229, 0)");
     await expect(page.getByRole("main")).not.toContainText("비밀번호 재설정");
+    await page.goto("/login");
+    await expect(buttons.first()).toHaveText("카카오 로그인");
+  });
+
+  test("every login and signup field shows an example in the reader's language", async ({ page, context }) => {
+    const examples = {
+      en: { agency: "Acme Studio", name: "Jane Smith", email: "name@company.com", password: "Your password", newPassword: "At least 8 characters" },
+      ko: { agency: "(주)오토덱", name: "홍길동", email: "name@company.com", password: "비밀번호 입력", newPassword: "8자 이상 입력" },
+      ja: { agency: "株式会社オートデック", name: "山田 太郎", email: "name@company.com", password: "パスワードを入力", newPassword: "8文字以上で入力" },
+      es: { agency: "Estudio Acme", name: "María García", email: "nombre@empresa.com", password: "Tu contraseña", newPassword: "Mínimo 8 caracteres" },
+    };
+    const placeholders = () => page.locator("form input:not([type=hidden])").evaluateAll((inputs) => inputs.map((input) => input.getAttribute("placeholder")));
+    for (const [code, example] of Object.entries(examples)) {
+      await context.addCookies([{ name: "lang", value: code, url: BASE_URL }]);
+      await page.goto("/signup");
+      expect(await placeholders(), `${code} /signup`).toEqual([example.agency, example.name, example.email, example.newPassword]);
+      await page.goto("/login");
+      expect(await placeholders(), `${code} /login`).toEqual([example.email, example.password]);
+    }
+    // An example is not a value: the fields are still empty and still required.
+    for (const field of await page.locator("form input:not([type=hidden])").all()) {
+      await expect(field).toHaveValue("");
+      await expect(field).toHaveAttribute("required", "");
+    }
   });
 
   test("starting a login sends the browser to the provider with a state it also keeps in a cookie", async ({ request }) => {
     for (const [provider, authorize] of [
       ["google", "https://accounts.google.com/o/oauth2/v2/auth"],
+      ["microsoft", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"],
+      ["github", "https://github.com/login/oauth/authorize"],
       ["kakao", "https://kauth.kakao.com/oauth/authorize"],
     ] as const) {
       const response = await request.get(`/api/auth/oauth/${provider}?plan=pro`, { maxRedirects: 0 });
@@ -105,6 +140,8 @@ test.describe("social login", () => {
       expect(target.origin + target.pathname, provider).toBe(authorize);
       expect(target.searchParams.get("redirect_uri"), provider).toBe(`${BASE_URL}/api/auth/oauth/${provider}/callback`);
       expect(target.searchParams.get("response_type")).toBe("code");
+      expect(target.searchParams.get("client_id"), provider).toBe(`e2e-${provider}-${provider === "kakao" ? "rest-api-key" : "client-id"}`);
+      expect(target.toString(), provider).not.toContain("secret");
       const state = target.searchParams.get("state")!;
       expect(state.length, provider).toBeGreaterThanOrEqual(43);
 
@@ -114,14 +151,23 @@ test.describe("social login", () => {
       expect(cookie, provider).toMatch(/SameSite=lax/i);
       expect(cookie, provider).toMatch(/Path=\/api\/auth\/oauth/i);
     }
-    expect((await request.get("/api/auth/oauth/github", { maxRedirects: 0 })).status()).toBe(404);
-    expect((await request.get("/api/auth/oauth/github/callback?code=x&state=y", { maxRedirects: 0 })).status()).toBe(404);
+    expect((await request.get("/api/auth/oauth/facebook", { maxRedirects: 0 })).status()).toBe(404);
+    expect((await request.get("/api/auth/oauth/facebook/callback?code=x&state=y", { maxRedirects: 0 })).status()).toBe(404);
   });
 
   test("a callback without the matching state is refused and signs nobody in", async ({ page, context }) => {
     await page.goto("/api/auth/oauth/google/callback?code=anything&state=forged");
     await expect(page).toHaveURL(/\/login\?error=oauthState&provider=Google$/);
     await expect(page.getByTestId("auth-notice")).toHaveText("The Google sign-in request expired. Please start again.");
+
+    for (const [provider, name] of [
+      ["microsoft", "Microsoft"],
+      ["github", "GitHub"],
+    ]) {
+      await page.goto(`/api/auth/oauth/${provider}/callback?code=anything&state=forged`);
+      await expect(page).toHaveURL(new RegExp(`/login\\?error=oauthState&provider=${name}$`));
+      await expect(page.getByTestId("auth-notice")).toHaveText(`The ${name} sign-in request expired. Please start again.`);
+    }
 
     // Even a state that this browser was really given does not survive a second use.
     const started = await page.request.get("/api/auth/oauth/kakao?plan=pro", { maxRedirects: 0 });

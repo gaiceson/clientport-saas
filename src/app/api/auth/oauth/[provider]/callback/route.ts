@@ -9,7 +9,7 @@ import { clientIp } from "@/lib/rate-limit";
 import { completeOAuthCallback } from "@/lib/services/oauth-login";
 
 /**
- * Where Google or Kakao sends the visitor back. On success the visitor is
+ * Where the provider sends the visitor back. On success the visitor is
  * signed in and goes to the dashboard, or to checkout when they came for a paid
  * plan. Every failure goes back to the login page with a reason it can show.
  */

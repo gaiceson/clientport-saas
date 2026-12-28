@@ -91,7 +91,7 @@ export async function login(db: Db, input: { email: string; password: string; ip
 }
 
 /**
- * Signs a person in with the profile Google or Kakao returned, creating the
+ * Signs a person in with the profile a provider returned, creating the
  * account on first use.
  *
  * 1. A provider account that has signed in before maps to its user by the

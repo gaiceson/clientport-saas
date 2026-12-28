@@ -22,10 +22,10 @@ const LOCALES_DIR = path.resolve(__dirname, "../../locales");
 const keys = Object.keys(dictionaries.en) as MessageKey[];
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
-/** Text that is meant to read the same as the English: plan names everywhere, and one loanword in Spanish. */
+/** Text that is meant to read the same as the English: plan names everywhere, the example email address, and one loanword in Spanish. */
 const SAME_AS_ENGLISH: Record<string, MessageKey[]> = {
-  ko: ["pricing.free.name", "pricing.pro.name", "pricing.agency.name"],
-  ja: ["pricing.free.name", "pricing.pro.name", "pricing.agency.name"],
+  ko: ["pricing.free.name", "pricing.pro.name", "pricing.agency.name", "auth.placeholder.email"],
+  ja: ["pricing.free.name", "pricing.pro.name", "pricing.agency.name", "auth.placeholder.email"],
   es: ["pricing.free.name", "pricing.pro.name", "pricing.agency.name", "portal.tab.onboarding"],
 };
 

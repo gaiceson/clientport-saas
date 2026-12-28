@@ -6,8 +6,10 @@ import {
   createOAuthState,
   enabledOAuthProviders,
   fetchOAuthProfile,
+  microsoftIdTokenClaims,
   oauthConfig,
   oauthConfigWarnings,
+  oauthProvidersFor,
   parseOAuthProfile,
   verifyOAuthState,
   type OAuthProfile,
@@ -46,12 +48,13 @@ const profile = (overrides: Partial<OAuthProfile> = {}): OAuthProfile => ({
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** Stands in for the provider: answers the token call, then the profile call, and records both. */
-function fakeProvider(profileBody: unknown, token: Response = json({ access_token: "at-123" })) {
+/** Stands in for the provider: answers the token call, then every profile call, and records them all. */
+function fakeProvider(profileBody: unknown | ((url: string) => unknown), token: Response = json({ access_token: "at-123" })) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init });
-    return calls.length === 1 ? token : json(profileBody);
+    if (calls.length === 1) return token;
+    return json(typeof profileBody === "function" ? profileBody(String(input)) : profileBody);
   }) as typeof fetch;
   return { calls, fetchImpl };
 }
@@ -335,5 +338,212 @@ describe("plan carried through signup", () => {
     expect(checkoutProviderLabel({ CHECKOUT_URL_PRO: "https://www.creem.io/payment/prod_1" })).toBe("Creem");
     expect(checkoutProviderLabel({ CHECKOUT_URL_AGENCY: "https://buy.stripe.com/abc" })).toBe("Stripe");
     expect(checkoutProviderLabel({ BILLING_PROVIDER: "polar" })).toBe("Polar");
+  });
+});
+
+const ALL = {
+  ...ENV,
+  MICROSOFT_CLIENT_ID: "11112222-bbbb-3333-cccc-4444dddd5555",
+  MICROSOFT_CLIENT_SECRET: "microsoft-secret",
+  GITHUB_CLIENT_ID: "github-id",
+  GITHUB_CLIENT_SECRET: "github-secret",
+};
+const microsoft = oauthConfig("microsoft", ALL)!;
+const github = oauthConfig("github", ALL)!;
+const WORK_TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
+const CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
+const now = new Date("2026-06-01T09:00:00Z");
+
+const msClaims = (overrides: Record<string, unknown> = {}) => ({
+  aud: microsoft.clientId,
+  iss: `https://login.microsoftonline.com/${WORK_TENANT}/v2.0`,
+  tid: WORK_TENANT,
+  exp: Math.floor(now.getTime() / 1000) + 3600,
+  sub: "ms-sub-1",
+  name: "Morgan Lee",
+  email: "Morgan@Contoso.com",
+  ...overrides,
+});
+/** An unsigned token in the shape of a JWT: header, claims, signature. */
+const idToken = (claims: Record<string, unknown>) =>
+  ["{}", JSON.stringify(claims), "signature"].map((part) => Buffer.from(part).toString("base64url")).join(".");
+
+describe("four providers", () => {
+  it("shows each provider only when it is configured, in a fixed order", () => {
+    expect(enabledOAuthProviders(ALL)).toEqual(["google", "microsoft", "github", "kakao"]);
+    expect(enabledOAuthProviders({ ...ALL, GITHUB_CLIENT_SECRET: "" })).toEqual(["google", "microsoft", "kakao"]);
+    expect(enabledOAuthProviders({ APP_URL: ALL.APP_URL, MICROSOFT_CLIENT_ID: "id", MICROSOFT_CLIENT_SECRET: "s" })).toEqual(["microsoft"]);
+    expect(oauthConfigWarnings(ALL)).toEqual([]);
+    expect(oauthConfigWarnings({ GITHUB_CLIENT_ID: "id" })[0]).toMatch(/GITHUB_CLIENT_ID is set but GITHUB_CLIENT_SECRET is not, so the GitHub login button is hidden/);
+  });
+
+  it("puts Kakao first for Korean readers and last for everyone else", () => {
+    expect(oauthProvidersFor("ko", ALL)).toEqual(["kakao", "google", "microsoft", "github"]);
+    for (const locale of ["en", "ja", "es"]) expect(oauthProvidersFor(locale, ALL)).toEqual(["google", "microsoft", "github", "kakao"]);
+    expect(oauthProvidersFor("ko", { ...ALL, KAKAO_CLIENT_ID: "" })).toEqual(["google", "microsoft", "github"]);
+    expect(oauthProvidersFor("ko", {})).toEqual([]);
+  });
+
+  it("signs Microsoft users in through the common tenant unless MICROSOFT_TENANT_ID names another", () => {
+    expect(microsoft.tenant).toBe("common");
+    const url = new URL(authorizationUrl(microsoft, "state-3"));
+    expect(url.origin + url.pathname).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/authorize");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: microsoft.clientId,
+      redirect_uri: "https://portal.example.com/api/auth/oauth/microsoft/callback",
+      response_type: "code",
+      scope: "openid email profile",
+      state: "state-3",
+    });
+    const single = oauthConfig("microsoft", { ...ALL, MICROSOFT_TENANT_ID: ` ${WORK_TENANT} ` })!;
+    expect(authorizationUrl(single, "s")).toContain(`https://login.microsoftonline.com/${WORK_TENANT}/oauth2/v2.0/authorize?`);
+    expect(oauthConfig("microsoft", { ...ALL, MICROSOFT_TENANT_ID: "contoso.onmicrosoft.com" })?.tenant).toBe("contoso.onmicrosoft.com");
+
+    // The tenant becomes part of a URL, so anything that is not a plain name switches the provider off.
+    for (const MICROSOFT_TENANT_ID of ["common/../evil", "a b", "https://evil.example", "?x=1"]) {
+      expect(oauthConfig("microsoft", { ...ALL, MICROSOFT_TENANT_ID })).toBeNull();
+      expect(oauthConfigWarnings({ ...ALL, MICROSOFT_TENANT_ID }).join()).toMatch(/MICROSOFT_TENANT_ID must be/);
+    }
+  });
+
+  it("asks GitHub for the scopes that reveal the verified email", () => {
+    const url = new URL(authorizationUrl(github, "state-4"));
+    expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: "github-id",
+      redirect_uri: "https://portal.example.com/api/auth/oauth/github/callback",
+      scope: "read:user user:email",
+      state: "state-4",
+    });
+  });
+});
+
+describe("Microsoft ID token", () => {
+  it("accepts a token issued to this app by the tenant it names", () => {
+    expect(microsoftIdTokenClaims(microsoft, idToken(msClaims()), now)).toMatchObject({ sub: "ms-sub-1", tid: WORK_TENANT });
+  });
+
+  it("refuses a token for another app, from an unexpected issuer, from another tenant, or past its expiry", () => {
+    const refuses = (claims: Record<string, unknown>, config = microsoft) => () => microsoftIdTokenClaims(config, idToken(claims), now);
+    expect(refuses(msClaims({ aud: "someone-elses-app" }))).toThrow(/another app/);
+    expect(refuses(msClaims({ iss: "https://login.evil.example/x/v2.0" }))).toThrow(/unexpected issuer/);
+    expect(refuses(msClaims({ iss: `https://login.microsoftonline.com/${CONSUMER_TENANT}/v2.0` }))).toThrow(/unexpected issuer/);
+    expect(refuses(msClaims({ tid: undefined }))).toThrow(/unexpected issuer/);
+    expect(refuses(msClaims({ exp: Math.floor(now.getTime() / 1000) - 3600 }))).toThrow(/expired/);
+    expect(refuses(msClaims({ exp: undefined }))).toThrow(/expired/);
+    const pinned = oauthConfig("microsoft", { ...ALL, MICROSOFT_TENANT_ID: CONSUMER_TENANT })!;
+    expect(refuses(msClaims(), pinned)).toThrow(/another tenant/);
+    expect(() => microsoftIdTokenClaims(microsoft, "not-a-token", now)).toThrow(/another app/);
+  });
+
+  it("trusts the email only when Microsoft marks its domain as verified, or for a personal account", () => {
+    expect(parseOAuthProfile("microsoft", msClaims({ xms_edov: true }))).toEqual({
+      provider: "microsoft",
+      providerUserId: "ms-sub-1",
+      email: "morgan@contoso.com",
+      emailVerified: true,
+      name: "Morgan Lee",
+    });
+    // A directory admin can put any address in the email claim of their own users.
+    expect(parseOAuthProfile("microsoft", msClaims({ email: "victim@gmail.com" })).emailVerified).toBe(false);
+    expect(parseOAuthProfile("microsoft", msClaims({ xms_edov: false })).emailVerified).toBe(false);
+    expect(parseOAuthProfile("microsoft", msClaims({ tid: CONSUMER_TENANT, email: "morgan@outlook.com" })).emailVerified).toBe(true);
+    expect(parseOAuthProfile("microsoft", msClaims({ email: undefined, xms_edov: true }))).toMatchObject({ email: null });
+    expect(() => parseOAuthProfile("microsoft", msClaims({ sub: undefined }))).toThrow(/no sub/);
+  });
+
+  it("is read from the token endpoint's answer, with no second request", async () => {
+    const provider = fakeProvider({}, json({ access_token: "at", id_token: idToken(msClaims({ xms_edov: true })) }));
+    await expect(fetchOAuthProfile(microsoft, "code-3", provider.fetchImpl, now)).resolves.toMatchObject({
+      provider: "microsoft",
+      email: "morgan@contoso.com",
+      emailVerified: true,
+    });
+    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls[0].url).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/token");
+    expect(Object.fromEntries(provider.calls[0].init?.body as URLSearchParams)).toEqual({
+      grant_type: "authorization_code",
+      code: "code-3",
+      client_id: microsoft.clientId,
+      client_secret: "microsoft-secret",
+      redirect_uri: microsoft.redirectUri,
+    });
+    await expect(fetchOAuthProfile(microsoft, "c", fakeProvider({}).fetchImpl, now)).rejects.toThrow(/no id_token/);
+  });
+
+  it("does not open or link an account on an email Microsoft has not verified", async () => {
+    const { db, user } = await setup();
+    const unverified = parseOAuthProfile("microsoft", msClaims({ email: user.email }));
+    const attempt = loginWithOAuth(db, { profile: unverified, ip: "203.0.113.1", agencyName });
+    await rejectsWith(attempt, "oauthEmail");
+    await expect(attempt).rejects.toMatchObject({ detail: { provider: "Microsoft" } });
+    expect(await db.select().from(oauthAccounts)).toHaveLength(0);
+  });
+});
+
+describe("GitHub profile", () => {
+  const user = { id: 583231, login: "octocat", name: "The Octocat", email: "public@example.com" };
+  const emails = [
+    { email: "old@example.com", primary: false, verified: true, visibility: null },
+    { email: "Octo@Example.com", primary: true, verified: true, visibility: "private" },
+  ];
+
+  it("takes the primary address from the email list, and only if GitHub verified it", () => {
+    expect(parseOAuthProfile("github", { user, emails })).toEqual({
+      provider: "github",
+      providerUserId: "583231",
+      email: "octo@example.com",
+      emailVerified: true,
+      name: "The Octocat",
+    });
+    const unverified = [{ ...emails[1], verified: false }];
+    expect(parseOAuthProfile("github", { user, emails: unverified })).toMatchObject({ email: "octo@example.com", emailVerified: false });
+    // The address shown on the profile page is free text and proves nothing.
+    expect(parseOAuthProfile("github", { user, emails: [] })).toMatchObject({ email: null, emailVerified: false });
+    expect(parseOAuthProfile("github", { user, emails: { message: "Not Found" } })).toMatchObject({ email: null, emailVerified: false });
+    expect(parseOAuthProfile("github", { user: { ...user, name: null }, emails }).name).toBe("octocat");
+    expect(() => parseOAuthProfile("github", { user: {}, emails })).toThrow(/no id/);
+  });
+
+  it("exchanges the code, then reads the profile and the email list with the token", async () => {
+    const provider = fakeProvider((url: string) => (url.endsWith("/user/emails") ? emails : user), json({ access_token: "gho_test", token_type: "bearer" }));
+    await expect(fetchOAuthProfile(github, "code-4", provider.fetchImpl)).resolves.toMatchObject({
+      providerUserId: "583231",
+      email: "octo@example.com",
+      emailVerified: true,
+    });
+    expect(provider.calls[0].url).toBe("https://github.com/login/oauth/access_token");
+    expect(new Headers(provider.calls[0].init?.headers).get("accept")).toBe("application/json");
+    expect(Object.fromEntries(provider.calls[0].init?.body as URLSearchParams)).toEqual({
+      code: "code-4",
+      client_id: "github-id",
+      client_secret: "github-secret",
+      redirect_uri: github.redirectUri,
+    });
+    expect(provider.calls.slice(1).map((call) => call.url).sort()).toEqual(["https://api.github.com/user", "https://api.github.com/user/emails"]);
+    for (const call of provider.calls.slice(1)) {
+      const headers = new Headers(call.init?.headers);
+      expect(headers.get("authorization")).toBe("Bearer gho_test");
+      expect(headers.get("user-agent")).toBeTruthy();
+    }
+  });
+
+  it("recognises a refused code, which GitHub reports with HTTP 200", async () => {
+    const refused = fakeProvider({}, json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." }));
+    await expect(fetchOAuthProfile(github, "code-4", refused.fetchImpl)).rejects.toThrow("github token request was refused (bad_verification_code)");
+    expect(refused.calls).toHaveLength(1);
+  });
+
+  it("signs a GitHub user in and links a later Microsoft login with the same verified address", async () => {
+    const { db } = await setup();
+    const viaGithub = await loginWithOAuth(db, { profile: parseOAuthProfile("github", { user, emails }), ip: "203.0.113.1", agencyName });
+    expect(viaGithub).toMatchObject({ outcome: "created", user: { email: "octo@example.com", name: "The Octocat" } });
+    const viaMicrosoft = await loginWithOAuth(db, {
+      profile: parseOAuthProfile("microsoft", msClaims({ email: "octo@example.com", xms_edov: true })),
+      ip: "203.0.113.1",
+      agencyName,
+    });
+    expect(viaMicrosoft).toMatchObject({ outcome: "linked", user: { id: viaGithub.user.id } });
+    expect((await db.select().from(oauthAccounts)).map((row) => row.provider).sort()).toEqual(["github", "microsoft"]);
   });
 });

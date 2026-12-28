@@ -13,7 +13,7 @@ import { secureCookies } from "@/lib/auth/session";
 import { paidTierFromParam } from "@/lib/plans";
 
 /**
- * Starts a Google or Kakao login: remembers a fresh `state` in a cookie and
+ * Starts a login with Google, Microsoft, GitHub or Kakao: remembers a fresh `state` in a cookie and
  * sends the visitor to the provider. `?plan=pro` rides along in the cookie so
  * the visitor ends up at checkout afterwards. 404 for a provider that is not
  * configured.

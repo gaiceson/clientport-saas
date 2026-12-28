@@ -13,21 +13,21 @@ export const metadata: Metadata = { title: "Create account" };
 export default function SignupPage({ searchParams }: PageProps<"/signup">) {
   return (
     <AuthShell title={(t) => t("auth.signup.title")} searchParams={searchParams}>
-      {(t, { plan, planQuery }) => (
+      {(t, { locale, plan, planQuery }) => (
         <>
           {signupAllowed() ? (
             <>
-              <SocialButtons t={t} plan={plan} />
+              <SocialButtons t={t} locale={locale} plan={plan} />
               <ActionForm action={signupAction} label={t("auth.signup.title")} className="space-y-4">
                 {plan ? <input type="hidden" name="plan" value={plan} /> : null}
                 <Field label={t("auth.agencyName")}>
-                  <input className="field" name="agencyName" autoComplete="organization" required maxLength={120} />
+                  <input className="field" name="agencyName" autoComplete="organization" placeholder={t("auth.placeholder.agencyName")} required maxLength={120} />
                 </Field>
                 <Field label={t("auth.name")}>
-                  <input className="field" name="name" autoComplete="name" required maxLength={120} />
+                  <input className="field" name="name" autoComplete="name" placeholder={t("auth.placeholder.name")} required maxLength={120} />
                 </Field>
                 <Field label={t("auth.email")}>
-                  <input className="field" type="email" name="email" autoComplete="email" required />
+                  <input className="field" type="email" name="email" autoComplete="email" placeholder={t("auth.placeholder.email")} required />
                 </Field>
                 <Field label={t("auth.password")} hint={t("auth.passwordHint")}>
                   <input
@@ -35,6 +35,7 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
                     type="password"
                     name="password"
                     autoComplete="new-password"
+                    placeholder={t("auth.placeholder.newPassword")}
                     required
                     minLength={MIN_PASSWORD_LENGTH}
                   />

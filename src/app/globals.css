@@ -99,6 +99,19 @@ body {
     background: #ffffff;
     color: #1f1f1f;
   }
+  .btn-social-microsoft {
+    border-color: #8c8c8c;
+    background: #ffffff;
+    color: #5e5e5e;
+  }
+  .btn-social-github {
+    border-color: #24292f;
+    background: #24292f;
+    color: #ffffff;
+  }
+  .btn-social-github:hover {
+    filter: brightness(1.25);
+  }
   .btn-social-kakao {
     border-color: #fee500;
     background: #fee500;
