@@ -1,5 +1,6 @@
 import { resolveDriver } from "@/db";
 import { BILLING_PROVIDERS, type BillingProvider, type PlanTier } from "@/db/schema";
+import { oauthConfigWarnings } from "@/lib/auth/oauth";
 import { CHECKOUT_URL_ENV, isBillingProvider, resolveCheckoutProvider, type PaidTier } from "@/lib/billing/checkout";
 import { PRODUCT_ID_ENV } from "@/lib/billing/events";
 import { WEBHOOK_SECRET_ENV } from "@/lib/billing/signature";
@@ -186,6 +187,7 @@ export function validateEnv(env: Env = process.env): { warnings: string[] } {
   }
 
   warnings.push(...billingWarnings(env));
+  warnings.push(...oauthConfigWarnings(env));
 
   if (errors.length) throw new Error(`Invalid environment configuration:\n${errors.map((message) => `  - ${message}`).join("\n")}`);
   return { warnings };

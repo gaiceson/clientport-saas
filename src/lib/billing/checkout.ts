@@ -1,9 +1,10 @@
-import { BILLING_PROVIDERS, type BillingProvider, type PlanTier } from "@/db/schema";
+import { BILLING_PROVIDERS, type BillingProvider } from "@/db/schema";
+import type { PaidTier } from "@/lib/plans";
 import { safeHttpUrl } from "@/lib/validation";
 import { WEBHOOK_SECRET_ENV } from "./signature";
 
 type Env = Record<string, string | undefined>;
-export type PaidTier = Exclude<PlanTier, "free">;
+export type { PaidTier };
 
 export const CHECKOUT_URL_ENV: Record<PaidTier, string> = { pro: "CHECKOUT_URL_PRO", agency: "CHECKOUT_URL_AGENCY" };
 
@@ -33,6 +34,20 @@ export function resolveCheckoutProvider(checkout: URL | null, env: Env = process
   if (byHost) return byHost[1];
   const configured = BILLING_PROVIDERS.filter((provider) => env[WEBHOOK_SECRET_ENV[provider]]?.trim());
   return configured.length === 1 ? configured[0] : "stripe";
+}
+
+const PROVIDER_LABELS: Record<BillingProvider, string> = { creem: "Creem", polar: "Polar", stripe: "Stripe" };
+
+/**
+ * The payment provider named next to the prices. It follows the configured
+ * checkout links, and says Creem, the documented setup, while none is set.
+ */
+export function checkoutProviderLabel(env: Env = process.env): string {
+  const link = Object.values(CHECKOUT_URL_ENV)
+    .map((name) => safeHttpUrl(env[name]?.trim() ?? ""))
+    .find(Boolean);
+  if (!link && !isBillingProvider(env.BILLING_PROVIDER?.trim().toLowerCase())) return PROVIDER_LABELS.creem;
+  return PROVIDER_LABELS[resolveCheckoutProvider(link ? new URL(link) : null, env)];
 }
 
 /**

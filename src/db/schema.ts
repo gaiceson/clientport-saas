@@ -9,6 +9,7 @@ export const FEEDBACK_ACTIONS = ["submitted", "approved", "revision_requested"] 
 export const INVOICE_KINDS = ["deposit", "interim", "final", "other"] as const;
 export const INVOICE_STATUSES = ["scheduled", "due", "paid"] as const;
 export const BILLING_PROVIDERS = ["stripe", "polar", "creem"] as const;
+export const OAUTH_PROVIDERS = ["google", "kakao"] as const;
 
 const id = () =>
   text("id")
@@ -46,6 +47,27 @@ export const users = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_email_unique").on(t.email)],
+);
+
+/**
+ * A Google or Kakao account that signs a user in. Looked up by the provider's
+ * own stable user id, never by email, so a changed address at the provider
+ * still reaches the same user.
+ */
+export const oauthAccounts = sqliteTable(
+  "oauth_accounts",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    provider: text("provider", { enum: OAUTH_PROVIDERS }).notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    /** The verified address the provider reported when the account was linked. */
+    email: text("email").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("oauth_accounts_identity_unique").on(t.provider, t.providerUserId), index("oauth_accounts_user_idx").on(t.userId)],
 );
 
 export const sessions = sqliteTable(
@@ -243,6 +265,7 @@ export type Invoice = typeof invoices.$inferSelect;
 
 export type PlanTier = (typeof PLAN_TIERS)[number];
 export type BillingProvider = (typeof BILLING_PROVIDERS)[number];
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
 export type ChecklistType = (typeof CHECKLIST_TYPES)[number];
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];

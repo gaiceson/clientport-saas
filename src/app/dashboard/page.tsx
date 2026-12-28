@@ -65,7 +65,7 @@ async function Overview() {
           </Link>
         </div>
       ) : (
-        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="panel overflow-x-auto" aria-labelledby="projects-heading">
             <h2 id="projects-heading" className="sr-only">
               {t("dash.title")}
@@ -140,7 +140,7 @@ async function Overview() {
                 {waiting.map((action) => (
                   <li key={`${action.kind}-${action.id}`} className="px-5 py-3">
                     <div className="flex items-start justify-between gap-3">
-                      <span>{action.title}</span>
+                      <span className="min-w-0">{action.title}</span>
                       <span className="badge-neutral shrink-0">{t(`pending.${action.kind}`)}</span>
                     </div>
                     <Link href={`/dashboard/projects/${action.project.id}`} className="text-[13px] text-muted hover:underline">

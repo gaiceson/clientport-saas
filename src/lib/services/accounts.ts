@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { eq, lt } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import type { Db } from "@/db";
-import { agencies, sessions, users, type Agency, type User } from "@/db/schema";
-import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from "@/lib/auth/password";
+import { agencies, oauthAccounts, sessions, users, type Agency, type User } from "@/db/schema";
+import { OAUTH_PROVIDER_NAMES, type OAuthProfile } from "@/lib/auth/oauth";
+import { hashPassword, MIN_PASSWORD_LENGTH, NO_PASSWORD, verifyPassword } from "@/lib/auth/password";
 import { signupAllowed } from "@/lib/env";
 import { hasCustomBranding } from "@/lib/plans";
 import { consume, resetLimit, type RateLimitResult } from "@/lib/rate-limit";
@@ -87,6 +88,60 @@ export async function login(db: Db, input: { email: string; password: string; ip
   const user = await authenticate(db, input.email, input.password);
   await resetLimit(db, emailKey);
   return user;
+}
+
+/**
+ * Signs a person in with the profile Google or Kakao returned, creating the
+ * account on first use.
+ *
+ * 1. A provider account that has signed in before maps to its user by the
+ *    provider's own id.
+ * 2. Otherwise the provider must vouch for the email. An unverified address
+ *    proves nothing about who owns it, so it neither opens nor creates an account.
+ * 3. A verified address that already has an account is linked to it. Password
+ *    signup never checked that address, so the password may have been set by
+ *    someone else who registered it first: linking therefore retires the
+ *    password and ends the account's sessions. From then on the provider is the way in.
+ * 4. A new address gets a user and an agency workspace, under the same
+ *    ALLOW_SIGNUP switch and per-address limit as the signup form.
+ */
+export async function loginWithOAuth(
+  db: Db,
+  input: { profile: OAuthProfile; ip: string; agencyName: (personName: string) => string },
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ user: User; outcome: "returning" | "linked" | "created" }> {
+  const { profile } = input;
+  const [known] = await db
+    .select({ user: users })
+    .from(oauthAccounts)
+    .innerJoin(users, eq(users.id, oauthAccounts.userId))
+    .where(and(eq(oauthAccounts.provider, profile.provider), eq(oauthAccounts.providerUserId, profile.providerUserId)));
+  if (known) return { user: known.user, outcome: "returning" };
+
+  const email = profile.email?.trim().toLowerCase() ?? "";
+  if (!profile.emailVerified || !isEmail(email)) throw new ServiceError("oauthEmail", { provider: OAUTH_PROVIDER_NAMES[profile.provider] });
+  const identity = { provider: profile.provider, providerUserId: profile.providerUserId, email };
+
+  const [existing] = await db.select().from(users).where(eq(users.email, email));
+  if (existing) {
+    await db.insert(oauthAccounts).values({ ...identity, userId: existing.id });
+    if (existing.passwordHash === NO_PASSWORD) return { user: existing, outcome: "linked" };
+    const [user] = await db.update(users).set({ passwordHash: NO_PASSWORD }).where(eq(users.id, existing.id)).returning();
+    await db.delete(sessions).where(eq(sessions.userId, existing.id));
+    return { user, outcome: "linked" };
+  }
+
+  if (!signupAllowed(env)) throw new ServiceError("signupClosed");
+  assertAllowed(now, await consume(db, `signup:ip:${input.ip}`, SIGNUP_LIMIT.perIp, SIGNUP_LIMIT.windowSeconds, now));
+  const name = (profile.name?.trim() || email.split("@")[0]).slice(0, 120);
+  const [agency] = await db
+    .insert(agencies)
+    .values({ name: input.agencyName(name).trim().slice(0, 120) || name })
+    .returning();
+  const [user] = await db.insert(users).values({ agencyId: agency.id, email, name, passwordHash: NO_PASSWORD }).returning();
+  await db.insert(oauthAccounts).values({ ...identity, userId: user.id });
+  return { user, outcome: "created" };
 }
 
 /** Returns the raw token for the cookie. Only its hash is stored. */

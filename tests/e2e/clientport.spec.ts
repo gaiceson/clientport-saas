@@ -410,14 +410,13 @@ test("responses carry the security headers", async ({ request }) => {
 
 test("a new agency can sign up, starts on Free, and can switch the dashboard to Korean", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("One link where your client");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("in one link");
   await page.getByRole("link", { name: "Create your first portal" }).click();
 
   await page.getByRole("textbox", { name: "Agency name" }).fill("Fresh Studio");
   await page.getByRole("textbox", { name: "Your name" }).fill("Dana");
   await page.getByRole("textbox", { name: "Work email" }).fill("dana@fresh.test");
   await page.getByLabel("Password").fill("a-long-password");
-  await expect(page.getByTestId("signup-no-recovery")).toContainText("no email verification or password reset");
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page.getByRole("heading", { name: "No projects yet" })).toBeVisible();

@@ -46,6 +46,12 @@ body {
   outline-offset: 2px;
 }
 
+/* Korean breaks lines between words, never inside one; a word wider than its box may still wrap. */
+:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 /* Japanese needs its own fallbacks: a Korean font would draw kanji in Korean letterforms. */
 :lang(ja) {
   font-family: "IBM Plex Sans", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
@@ -79,6 +85,24 @@ body {
   }
   .btn-quiet {
     @apply border-transparent bg-transparent px-2 text-muted hover:bg-page hover:text-ink;
+  }
+
+  /* Social login: each button wears its provider's own colours rather than the theme's. */
+  .btn-social {
+    @apply flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-[filter];
+  }
+  .btn-social:hover {
+    filter: brightness(0.96);
+  }
+  .btn-social-google {
+    border-color: #dadce0;
+    background: #ffffff;
+    color: #1f1f1f;
+  }
+  .btn-social-kakao {
+    border-color: #fee500;
+    background: #fee500;
+    color: rgb(0 0 0 / 0.85);
   }
 
   /* Language menu: a button-shaped label with a transparent native <select> laid over it. */

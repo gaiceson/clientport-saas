@@ -5,7 +5,7 @@ import { BASE_URL, LANGUAGE_MENU, PORTAL_URL_PATTERN } from "./env";
 const LANGUAGES = [
   {
     code: "en",
-    hero: "One link where your client",
+    hero: "in one link",
     pricing: "Pricing",
     perMonth: "per month",
     login: "Log in to ClientPort",
@@ -18,7 +18,7 @@ const LANGUAGES = [
   },
   {
     code: "ko",
-    hero: "링크 하나",
+    hero: "링크 하나로",
     pricing: "요금제",
     perMonth: "월",
     login: "ClientPort 로그인",
@@ -44,7 +44,7 @@ const LANGUAGES = [
   },
   {
     code: "es",
-    hero: "Un solo enlace",
+    hero: "en un solo enlace",
     pricing: "Precios",
     perMonth: "al mes",
     login: "Inicia sesión en ClientPort",

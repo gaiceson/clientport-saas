@@ -161,7 +161,7 @@ function OnboardingTab({ bundle, token, agencyName, t }: TabProps) {
           return (
             <li key={item.id} className="panel p-5" data-testid="portal-item" data-status={item.status}>
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-semibold">{item.title}</h2>
                   {item.description ? <p className="mt-0.5 text-sm text-muted">{item.description}</p> : null}
                 </div>
@@ -240,7 +240,7 @@ function MilestonesTab({ bundle, token, agencyName, t, locale }: TabProps & { lo
           return (
             <li key={milestone.id} className="panel p-5" data-testid="portal-milestone" data-status={milestone.status}>
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-semibold">{milestone.title}</h2>
                   {milestone.description ? <p className="mt-0.5 text-sm text-muted">{milestone.description}</p> : null}
                 </div>
@@ -266,7 +266,7 @@ function MilestonesTab({ bundle, token, agencyName, t, locale }: TabProps & { lo
               ) : null}
 
               {milestone.status === "in_review" ? (
-                <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-[auto_1fr] sm:items-start">
+                <div className="mt-4 grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-[auto_1fr] sm:items-start">
                   <ActionForm action={milestoneDecisionAction} label={`${t("portal.milestone.approve")}: ${milestone.title}`}>
                     <input type="hidden" name="token" value={token} />
                     <input type="hidden" name="milestoneId" value={milestone.id} />
@@ -328,7 +328,7 @@ function InvoicesTab({ bundle, t, locale }: { bundle: ProjectBundle; t: Translat
           const paymentUrl = invoice.status === "due" ? safeHttpUrl(invoice.paymentUrl) : null;
           return (
             <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4" data-testid="portal-invoice">
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-semibold">{invoice.label}</h2>
                 <p className="text-sm text-muted">
                   {t(`invoice.kind.${invoice.kind}`)}

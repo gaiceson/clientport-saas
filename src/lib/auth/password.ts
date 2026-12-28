@@ -9,6 +9,12 @@ function derive(password: string, salt: Buffer): Promise<Buffer> {
   });
 }
 
+/**
+ * Stored in place of a hash when an account signs in only through Google or
+ * Kakao. It is not a valid hash, so no password ever matches it.
+ */
+export const NO_PASSWORD = "!";
+
 /** `scrypt$<salt>$<hash>`, both base64url. */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

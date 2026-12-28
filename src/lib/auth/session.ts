@@ -10,7 +10,7 @@ import { createSession, deleteSession, getSessionUser } from "@/lib/services/acc
 export const SESSION_COOKIE = "cp_session";
 
 /** Secure cookies in production, unless APP_URL says the app is deliberately served over plain http. */
-function secureCookies(): boolean {
+export function secureCookies(): boolean {
   return process.env.NODE_ENV === "production" && !process.env.APP_URL?.startsWith("http://");
 }
 

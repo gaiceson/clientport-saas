@@ -6,6 +6,7 @@ Client portals for agencies. Each project gets one private link where the client
 - **Client portal** (`/p/[token]`): no login. Onboarding checklist (file uploads, written answers, confirmations), milestone approval with revision comments, invoice schedule with external payment links. Shows the agency's logo and brand color on the Agency plan.
 - **Plans**: Free (1 active portal), Pro ($49/mo, 15 portals), Agency ($99/mo, unlimited plus custom branding), enforced server-side.
 - **Billing webhook** (`/api/webhooks/billing`): one endpoint for Stripe, Polar and Creem that verifies the signature and updates the agency's plan.
+- **Sign-in**: email and password, plus Google and Kakao buttons once their keys are set. A plan picked on the landing page (`/signup?plan=pro`) carries through signup or login to `/dashboard/billing?plan=pro`.
 - **Languages**: English (default), Korean, Japanese and Spanish, chosen from a menu in the header of every screen. The address never changes with the language.
 
 ## 한국어 요약
@@ -21,6 +22,8 @@ npm run test:e2e                # E2E 테스트 (Playwright, 최초 1회 npx pla
 ```
 
 DB 전환, 배포, 결제 환경변수는 아래 영문 섹션을 참고하세요.
+
+Google·카카오 로그인은 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `KAKAO_CLIENT_ID`(REST API 키)/`KAKAO_CLIENT_SECRET`과 `APP_URL`을 모두 설정한 경우에만 버튼이 나타납니다. 각 콘솔에 Redirect URI `<APP_URL>/api/auth/oauth/google/callback`, `<APP_URL>/api/auth/oauth/kakao/callback`을 등록하고, 카카오는 동의항목에 계정 이메일을 추가하세요. 자세한 내용은 아래 "Social login" 섹션을 참고하세요.
 
 ## Stack
 
@@ -75,9 +78,28 @@ npm run test:e2e                  # end-to-end scenarios
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and pull request to `master`, on Node 22: one job for `npm ci`, typecheck, lint, unit tests and the production build, and a second job that installs Chromium and runs the Playwright suite. Neither job needs secrets.
 
-**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, the legal documents (same structure in English and Korean, prices taken from the plan table, the refund terms), and the four dictionaries: identical key sets with every missing or extra key named, no empty text, matching `{placeholders}`, no copied-over English. One test runs the same migrations and service code through the libSQL driver.
+**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, social login (provider configuration, the `state` check, profile parsing and the code exchange against a fake provider, first login, account linking, refusal of unverified emails), the legal documents (same structure in English and Korean, prices taken from the plan table, the refund terms), and the four dictionaries: identical key sets with every missing or extra key named, no empty text, matching `{placeholders}`, no copied-over English. One test runs the same migrations and service code through the libSQL driver.
 
-**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 (set `E2E_PORT` if something else is listening there) with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan and the subscription-management link that then appears, link reissue, Agency branding, the legal pages answering 200 without a session and being linked from the landing, login and signup footers, the security headers on pages and API routes, and signup. `i18n.spec.ts` switches EN → KO → JA → ES on the landing page, login, signup, the dashboard and a client portal, reloads after each switch to see that it was kept, clears the cookie to see localStorage restore it, and at 375px checks that no screen scrolls sideways in any language.
+**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 (set `E2E_PORT` if something else is listening there) with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan and the subscription-management link that then appears, link reissue, Agency branding, the legal pages answering 200 without a session and being linked from the landing, login and signup footers, the security headers on pages and API routes, and signup. `signup-flow.spec.ts` covers the Korean hero at 375px (font size, no word cut across two lines, no sideways scroll), the Google and Kakao buttons on login and signup, the redirect to each provider with its `state` cookie, a callback with the wrong `state` being refused, and the path from "Start Pro" on the landing page through signup to the checkout button on the billing page. No test signs in at Google or Kakao themselves. `i18n.spec.ts` switches EN → KO → JA → ES on the landing page, login, signup, the dashboard and a client portal, reloads after each switch to see that it was kept, clears the cookie to see localStorage restore it, and at 375px checks that no screen scrolls sideways in any language.
+
+## Social login
+
+Google and Kakao sign-in are optional and off by default. Each provider's button is shown, at the top of the login and signup forms, only when its client id, its client secret and `APP_URL` are all set; with any of them missing that button is hidden and its routes answer 404. The startup check logs an `[env]` warning for a half-filled pair.
+
+| Provider | Console | Redirect URI to register | Notes |
+| --- | --- | --- | --- |
+| Google | Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application) | `<APP_URL>/api/auth/oauth/google/callback` | Scopes requested: `openid email profile` |
+| Kakao | Kakao Developers → your app → Kakao Login | `<APP_URL>/api/auth/oauth/kakao/callback` | `KAKAO_CLIENT_ID` is the REST API key. Enable the client secret, and add the account email to the consent items |
+
+How a login is handled (`src/lib/auth/oauth.ts`, `src/lib/services/accounts.ts`):
+
+- `/api/auth/oauth/[provider]` stores a random `state` in an HttpOnly cookie (`cp_oauth_state`, 10 minutes, sent only to the OAuth routes) and redirects to the provider. `/api/auth/oauth/[provider]/callback` does nothing unless the returned `state` matches that cookie, then exchanges the code server-side. The redirect URI comes from `APP_URL` only.
+- **First login** creates the user and a default agency workspace on the Free plan and opens `/dashboard`. This counts as a signup: it is refused when `ALLOW_SIGNUP=false` and shares the signup rate limit.
+- **An email that already has an account** is linked to it, so the person lands in their existing workspace. Because email signup does not verify addresses, linking retires that account's password and signs out its other sessions: whoever proves ownership of the address at Google or Kakao keeps the account, and from then on signs in with that provider.
+- **The provider must vouch for the email** (Google `email_verified`, Kakao `is_email_valid` and `is_email_verified`). Without that the login is refused with a message, which is what a Kakao user sees if the email consent item is missing or declined.
+- Only the provider's user id, the email and the display name are stored (`oauth_accounts` table, migration `0002`). Access tokens are used once and not kept.
+
+This flow is covered by unit tests against a fake provider; it has not been run against the real Google and Kakao services from this repository.
 
 ## Languages
 
@@ -179,6 +201,8 @@ Upgrade buttons on `/dashboard/billing` link to `CHECKOUT_URL_PRO` and `CHECKOUT
 
 The provider is `BILLING_PROVIDER` (`creem`, `polar` or `stripe`) when set. Otherwise it is inferred from the link's host, then from the only provider that has a webhook secret configured, and defaults to Stripe. Set `BILLING_PROVIDER` if you use a custom checkout domain. Creem documents no parameter for prefilling the email on a payment link, so none is sent; a Polar link cannot carry `plan_tier`, so Polar needs `POLAR_PRODUCT_PRO` / `POLAR_PRODUCT_AGENCY`.
 
+The pricing cards on the landing page link to `/signup` (Free), `/signup?plan=pro` and `/signup?plan=agency`. The plan travels through the signup or login form, and through a Google or Kakao login, to `/dashboard/billing?plan=…`, where that plan's checkout button is shown first. Only `pro` and `agency` are accepted; anything else is ignored. Under the cards a line names the payment provider (taken from the checkout links, Creem when none is set) and says it accepts credit cards and Apple Pay: check that this is true for your provider account before going live, and edit `pricing.payment` in `locales/*.json` if not.
+
 For Creem the full set is: `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY`, `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCT_PRO`, `CREEM_PRODUCT_AGENCY`, and `BILLING_PORTAL_URL=https://creem.io/my-orders/login` (Creem's customer portal login, where a customer signs in with the email they paid with). Register `https://<your domain>/api/webhooks/billing` as the webhook URL in the Creem dashboard.
 
 **Before going live:** the signature checks follow each provider's documentation and are tested against signatures generated in this repo. They have not been run against live provider traffic. Send a test event from each provider's dashboard and confirm it is accepted.
@@ -205,6 +229,7 @@ fetch("http://localhost:3000/api/webhooks/billing", { method: "POST", body,
 - **Tenant isolation**: every dashboard query and mutation is scoped to the signed-in user's agency; every portal mutation is scoped to the project the token resolves to.
 - **Uploads** are limited to 10 MB per file, 3 files per checklist item (a new upload replaces the oldest, in the table and in storage), and 50 files or 200 MB per project, after which uploads are refused. They are stored under a server-generated key (`<project id>/<uuid>`, on disk or in a private bucket), and always served through the app as `application/octet-stream` attachments. The bucket is never exposed directly.
 - **Links typed by the agency** (deliverables, payment pages, logo) must be `http(s)`.
+- **Social login** honours a callback only when its `state` matches the HttpOnly cookie set when the login started, attaches a provider identity only to an email the provider reports as verified, and never builds the redirect URI from request headers. See "Social login" for what linking does to an existing password.
 - **Sessions** are random tokens in an HttpOnly cookie; only their SHA-256 hash is stored. The cookie is marked Secure in production unless `APP_URL` is `http://`.
 - **`APP_URL` must be your `https://` origin in production.** Portal links are built from it and from nothing else: the `Host` and `X-Forwarded-Host` headers are set by the sender, so they are never used for links in production. Without `APP_URL` the server does not start, and `getBaseUrl()` throws rather than fall back to a header.
 - **Response headers** (`next.config.ts`): `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` on every route; `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` on `/p/*` and `/api/*`. The CSP does not restrict scripts or styles. `includeSubDomains` applies HSTS to every subdomain of the host you serve from; drop it in `next.config.ts` if some of them are http-only.
@@ -250,6 +275,8 @@ In every case `APP_URL` must be set to the public `https://` origin. A productio
 | `S3_FORCE_PATH_STYLE` | No | `true` for stores without per-bucket hostnames (MinIO) |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AGENCY_NAME` | For `db:seed` | Admin account created by the seed script |
 | `ALLOW_SIGNUP` | No | `false` closes public signup; accounts then come from `npm run db:seed`. Default open |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google login | OAuth client of type Web application. Both, plus `APP_URL`, or the button stays hidden |
+| `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET` | For Kakao login | REST API key and client secret. Both, plus `APP_URL`, or the button stays hidden |
 | `CHECKOUT_URL_PRO`, `CHECKOUT_URL_AGENCY` | For upgrades | Hosted payment links behind the Upgrade buttons |
 | `BILLING_PROVIDER` | No | `creem`, `polar` or `stripe`: which parameters are added to the payment links. Inferred from the link's host when unset |
 | `BILLING_PORTAL_URL`, `BILLING_PORTAL_URL_PRO`, `BILLING_PORTAL_URL_AGENCY` | No | Provider-hosted page where a paying agency manages or cancels its subscription. Per-plan value wins |
@@ -281,7 +308,7 @@ tests/unit, tests/e2e    Vitest and Playwright
 - Upload limits are fixed constants in `src/lib/storage.ts` (10 MB per file, 3 files per item, 50 files and 200 MB per project), not per-plan settings. There is no virus scanning and no file-type allowlist; files are only ever served back as downloads. Two uploads arriving at the same instant can each pass the project check, so the ceilings can be overshot by one request's worth.
 - Cloudflare D1 is experimental: the driver is implemented but has never been run, and no Workers deployment files are included (see Deploying).
 - The webhook signature checks have not been exercised against the real providers (see above).
-- No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset (the signup form says so); a lost password means a new hash written to the `users` table by hand.
+- No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset for email accounts; a lost password means signing in with Google or Kakao under the same address (when enabled), or a new hash written to the `users` table by hand.
 - Signup is open to anyone unless `ALLOW_SIGNUP=false`, and is protected only by the per-address rate limit. There is no CAPTCHA (Turnstile or similar) and no invite flow; with signup closed, run `npm run db:seed` with a new `SEED_ADMIN_EMAIL` for each account.
 - Portal links are not rate limited. The token is 256 bits, so guessing is not the concern; request volume from someone who holds a link is bounded only by the upload ceilings.
 - Template text is written into a project in the language the agency was using when it created the project; the portal's language menu translates the interface, not that content.

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/action-state";
 import { endSession, startSession } from "@/lib/auth/session";
 import { getDb } from "@/db";
+import { paidTierFromParam, postAuthPath } from "@/lib/plans";
 import { runAction } from "@/lib/run-action";
 import { clientIp } from "@/lib/rate-limit";
 import { login, signup } from "@/lib/services/accounts";
@@ -19,7 +20,7 @@ export async function loginAction(_previous: ActionState, formData: FormData): P
       ip: clientIp(await headers()),
     });
     await startSession(user.id);
-    return { redirectTo: "/dashboard" };
+    return { redirectTo: postAuthPath(paidTierFromParam(formData.get("plan"))) };
   });
 }
 
@@ -33,7 +34,7 @@ export async function signupAction(_previous: ActionState, formData: FormData): 
       ip: clientIp(await headers()),
     });
     await startSession(user.id);
-    return { redirectTo: "/dashboard" };
+    return { redirectTo: postAuthPath(paidTierFromParam(formData.get("plan"))) };
   });
 }
 

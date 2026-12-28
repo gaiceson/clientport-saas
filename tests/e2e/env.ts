@@ -26,6 +26,11 @@ export const SERVER_ENV = {
   CHECKOUT_URL_PRO: "https://checkout.example.test/pro",
   CHECKOUT_URL_AGENCY: "https://checkout.example.test/agency",
   BILLING_PORTAL_URL: "https://billing.example.test/portal",
+  // Placeholders: enough to show the social login buttons. No spec completes a login at Google or Kakao.
+  GOOGLE_CLIENT_ID: "e2e-google-client-id",
+  GOOGLE_CLIENT_SECRET: "e2e-google-client-secret",
+  KAKAO_CLIENT_ID: "e2e-kakao-rest-api-key",
+  KAKAO_CLIENT_SECRET: "e2e-kakao-client-secret",
   // `next start` listens on PORT.
   PORT: String(PORT),
   NEXT_TELEMETRY_DISABLED: "1",

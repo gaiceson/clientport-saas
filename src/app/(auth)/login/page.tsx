@@ -5,15 +5,18 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { Field } from "@/components/ui";
 import { signupAllowed } from "@/lib/env";
 import { AuthShell } from "../auth-shell";
+import { SocialButtons } from "../social-buttons";
 
 export const metadata: Metadata = { title: "Log in" };
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <AuthShell title={(t) => t("auth.login.title")}>
-      {(t) => (
+    <AuthShell title={(t) => t("auth.login.title")} searchParams={searchParams}>
+      {(t, { plan, planQuery }) => (
         <>
+          <SocialButtons t={t} plan={plan} />
           <ActionForm action={loginAction} label={t("auth.login.title")} className="space-y-4">
+            {plan ? <input type="hidden" name="plan" value={plan} /> : null}
             <Field label={t("auth.email")}>
               <input className="field" type="email" name="email" autoComplete="email" required />
             </Field>
@@ -25,7 +28,7 @@ export default function LoginPage() {
           {signupAllowed() ? (
             <p className="mt-5 text-sm text-muted">
               {t("auth.login.noAccount")}{" "}
-              <Link href="/signup" className="link">
+              <Link href={`/signup${planQuery}`} className="link">
                 {t("auth.login.signupLink")}
               </Link>
             </p>

@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { LocaleScope, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
+import { checkoutProviderLabel } from "@/lib/billing/checkout";
 import { PLANS } from "@/lib/plans";
 import { getTemplate } from "@/lib/templates";
 
@@ -49,10 +50,19 @@ async function Landing() {
       <main className="flex-1">
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-[1.1fr_1fr] lg:py-24">
           <div>
-            <h1 className="max-w-[22ch] text-4xl leading-[1.15] font-semibold tracking-tight text-balance sm:text-[2.75rem]">
-              {t("landing.title")}
+            <p className="badge-done px-2.5 py-1 text-[13px] whitespace-normal" data-testid="hero-badge">
+              {t("landing.badge")}
+            </p>
+            <h1
+              className="mt-4 max-w-[24ch] text-[1.875rem] leading-[1.25] font-semibold tracking-tight text-balance sm:text-4xl sm:leading-[1.15] lg:text-[2.75rem]"
+              data-testid="hero-title"
+            >
+              {/* A " · " between items stays at the end of its line instead of opening the next one. */}
+              {t("landing.title").replaceAll(" · ", "\u00a0· ")}
             </h1>
-            <p className="mt-5 max-w-[52ch] text-lg text-muted">{t("landing.subtitle")}</p>
+            <p className="mt-5 max-w-[52ch] text-base text-muted sm:text-lg" data-testid="hero-subtitle">
+              {t("landing.subtitle")}
+            </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/signup" className="btn-primary px-5 py-2.5 text-[15px]">
                 {t("landing.cta")}
@@ -127,16 +137,26 @@ async function Landing() {
                     <span className="text-3xl font-semibold tracking-tight tabular-nums">${PLANS[tier].priceMonthly}</span>
                     <span className="ml-1.5 text-sm text-muted">{t("pricing.perMonth")}</span>
                   </p>
-                  <ul className="mt-5 space-y-2 text-sm">
+                  <ul className="mt-5 flex-1 space-y-2 text-sm">
                     {features.map((feature) => (
                       <li key={feature} className="border-t border-line pt-2">
                         {t(feature)}
                       </li>
                     ))}
                   </ul>
+                  <Link
+                    href={tier === "free" ? "/signup" : `/signup?plan=${tier}`}
+                    className={`${tier === "pro" ? "btn-primary" : "btn-secondary"} mt-6 py-2`}
+                    data-testid={`pricing-cta-${tier}`}
+                  >
+                    {t("pricing.start", { plan: t(`pricing.${tier}.name`) })}
+                  </Link>
                 </div>
               ))}
             </div>
+            <p className="mt-5 text-sm text-muted" data-testid="pricing-payment">
+              {t("pricing.payment", { provider: checkoutProviderLabel() })}
+            </p>
           </div>
         </section>
       </main>

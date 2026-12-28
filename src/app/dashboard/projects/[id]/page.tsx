@@ -62,7 +62,7 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
         {t("common.back")}
       </Link>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{project.name}</h1>
           <p className="text-muted">{client.name}</p>
         </div>
@@ -84,7 +84,7 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
       ) : null}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <PortalLinkPanel bundle={bundle} baseUrl={await getBaseUrl()} t={t} locale={locale} />
           <ChecklistPanel bundle={bundle} t={t} />
@@ -309,7 +309,7 @@ function MilestonesPanel({ bundle, t, locale }: PanelProps & { locale: Locale })
         {milestones.map((milestone) => (
           <li key={milestone.id} className="px-5 py-4" data-testid="milestone">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-semibold">{milestone.title}</h3>
                 {milestone.description ? <p className="text-[13px] text-muted">{milestone.description}</p> : null}
               </div>
@@ -459,7 +459,7 @@ function InvoicesPanel({ bundle, t, locale }: PanelProps & { locale: Locale }) {
           return (
             <li key={invoice.id} className="px-5 py-4" data-testid="invoice">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold">
+                <h3 className="min-w-0 text-sm font-semibold">
                   {invoice.label}{" "}
                   <span className="font-normal text-muted tabular-nums">{formatMoney(invoice.amountMinor, invoice.currency, locale)}</span>
                 </h3>
