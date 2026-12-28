@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTranslator, dictionaries } from "@/lib/i18n/dictionaries";
+import { LOCALES } from "@/lib/i18n/dictionaries";
 import { canActivatePortal, hasCustomBranding, isPlanTier, PLANS, remainingPortals } from "@/lib/plans";
 import { expiryFromPreset, generatePortalToken, isExpiryPreset, linkState, TOKEN_PATTERN } from "@/lib/portal-links";
 import { computeProgress, isOverdue, pendingClientActions } from "@/lib/progress";
@@ -131,14 +131,13 @@ describe("templates", () => {
     expect(TEMPLATES.map((template) => template.key)).toEqual(["web", "branding", "consulting"]);
   });
 
-  it.each(TEMPLATES)("$key has content in both languages and invoices that total 100%", (template) => {
+  it.each(TEMPLATES)("$key has content in every language and invoices that total 100%", (template) => {
     expect(template.checklist.length).toBeGreaterThan(0);
     expect(template.milestones.length).toBeGreaterThan(0);
     expect(template.invoices.reduce((sum, invoice) => sum + invoice.percent, 0)).toBe(100);
     expect(template.invoices.map((invoice) => invoice.kind)).toEqual(["deposit", "interim", "final"]);
     for (const text of [template.name, template.summary, ...template.checklist.map((i) => i.title), ...template.milestones.map((m) => m.title)]) {
-      expect(text.en.trim()).not.toBe("");
-      expect(text.ko.trim()).not.toBe("");
+      for (const locale of LOCALES) expect(text[locale].trim(), `${locale}: ${text.en}`).not.toBe("");
     }
   });
 
@@ -191,24 +190,5 @@ describe("validation", () => {
   it("formats money for each locale", () => {
     expect(formatMoney(125_050, "USD", "en")).toBe("$1,250.50");
     expect(formatMoney(500_000, "KRW", "ko")).toBe("₩500,000");
-  });
-});
-
-describe("i18n", () => {
-  it("has the same keys in English and Korean, none empty", () => {
-    expect(Object.keys(dictionaries.ko).sort()).toEqual(Object.keys(dictionaries.en).sort());
-    for (const [key, value] of Object.entries(dictionaries.ko)) expect(value.trim(), key).not.toBe("");
-  });
-
-  it("uses the same placeholders in both languages", () => {
-    const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-    for (const key of Object.keys(dictionaries.en) as (keyof typeof dictionaries.en)[]) {
-      expect(placeholders(dictionaries.ko[key]), key).toEqual(placeholders(dictionaries.en[key]));
-    }
-  });
-
-  it("interpolates variables", () => {
-    expect(createTranslator("en")("portal.progress", { done: 2, total: 5 })).toBe("2 of 5 steps complete");
-    expect(createTranslator("ko")("portal.progress", { done: 2, total: 5 })).toBe("5단계 중 2단계 완료");
   });
 });

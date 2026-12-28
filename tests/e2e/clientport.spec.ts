@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { sign } from "../../src/lib/billing/signature";
-import { ADMIN, SERVER_ENV } from "./env";
+import { ADMIN, LANGUAGE_MENU, PORTAL_URL_PATTERN, SERVER_ENV } from "./env";
 
 /** A checklist item or milestone card, found by its heading. */
 const card = (page: Page, title: string) =>
@@ -67,7 +67,7 @@ test("admin creates a project, the client completes onboarding and approves, and
 
     await expect(page.getByTestId("link-state")).toHaveText("Active");
     portalUrl = await page.getByRole("textbox", { name: "Client portal link" }).inputValue();
-    expect(portalUrl).toMatch(/^http:\/\/localhost:3100\/p\/[A-Za-z0-9_-]{43}$/);
+    expect(portalUrl).toMatch(PORTAL_URL_PATTERN);
 
     await expect(page.getByTestId("checklist-item")).toHaveCount(5);
     await expect(page.getByTestId("milestone")).toHaveCount(4);
@@ -321,10 +321,10 @@ test("admin creates a project, the client completes onboarding and approves, and
   });
 
   await test.step("the portal switches to Korean", async () => {
-    await client.getByRole("button", { name: "KO" }).click();
+    await client.locator(LANGUAGE_MENU).selectOption("ko");
     await expect(client.getByRole("link", { name: /온보딩/ })).toBeVisible();
     await expectKoreanProgress(client);
-    await client.getByRole("button", { name: "EN" }).click();
+    await client.locator(LANGUAGE_MENU).selectOption("en");
     await expect(client.getByRole("link", { name: /Onboarding/ })).toBeVisible();
   });
 
@@ -381,7 +381,7 @@ test("terms, privacy and refund pages are public and linked from the landing, lo
   await expect(business.getByRole("link", { name: "gaiceson@gmail.com" })).toHaveAttribute("href", "mailto:gaiceson@gmail.com");
 
   // The same pages in Korean.
-  await page.getByRole("button", { name: "KO" }).click();
+  await page.locator(LANGUAGE_MENU).selectOption("ko");
   await expect(page.getByRole("heading", { name: "환불 정책", level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("결제일로부터 7일 이내");
   await expect(page.getByRole("region", { name: "사업자 정보" })).toContainText("서울특별시 구로구 가마산로 280, 14층 1404호");
@@ -389,7 +389,7 @@ test("terms, privacy and refund pages are public and linked from the landing, lo
     await page.goto(path);
     await expect(page.getByRole("heading", { name: ko, level: 1 })).toBeVisible();
   }
-  await page.getByRole("button", { name: "EN" }).click();
+  await page.locator(LANGUAGE_MENU).selectOption("en");
   await expect(page.getByRole("heading", { name: "Refund Policy", level: 1 })).toBeVisible();
 });
 
@@ -421,9 +421,9 @@ test("a new agency can sign up, starts on Free, and can switch the dashboard to 
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page.getByRole("heading", { name: "No projects yet" })).toBeVisible();
-  await page.getByRole("button", { name: "KO" }).click();
+  await page.locator(LANGUAGE_MENU).selectOption("ko");
   await expect(page.getByRole("heading", { name: "아직 프로젝트가 없습니다" })).toBeVisible();
-  await page.getByRole("button", { name: "EN" }).click();
+  await page.locator(LANGUAGE_MENU).selectOption("en");
 
   // Tenants are isolated: this agency sees none of the other agency's projects.
   await expect(page.getByTestId("project-row")).toHaveCount(0);

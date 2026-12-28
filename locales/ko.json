@@ -1,6 +1,4 @@
-import type { MessageKey } from "./en";
-
-export const ko: Record<MessageKey, string> = {
+{
   "common.save": "변경 사항 저장",
   "common.delete": "삭제",
   "common.add": "추가",
@@ -11,14 +9,12 @@ export const ko: Record<MessageKey, string> = {
   "common.back": "전체 프로젝트",
   "common.loading": "불러오는 중…",
   "common.language": "언어",
-
   "nav.projects": "프로젝트",
   "nav.settings": "설정",
   "nav.billing": "플랜 및 결제",
   "nav.logout": "로그아웃",
   "nav.login": "로그인",
   "nav.signup": "무료로 시작",
-
   "landing.title": "고객이 자료를 넘기고, 결과물을 승인하고, 결제 일정을 확인하는 링크 하나.",
   "landing.subtitle": "ClientPort는 프로젝트마다 전용 포털을 만듭니다. 고객은 가입할 필요가 없고, 메일함에서 첨부 파일을 찾을 일도 없습니다.",
   "landing.cta": "첫 포털 만들기",
@@ -43,7 +39,6 @@ export const ko: Record<MessageKey, string> = {
   "pricing.feature.approvals": "마일스톤 승인 및 인보이스",
   "pricing.feature.branding": "포털에 자사 로고와 브랜드 컬러 적용",
   "pricing.feature.noBranding": "포털에 ClientPort 기본 스타일 적용",
-
   "auth.login.title": "ClientPort 로그인",
   "auth.signup.title": "에이전시 계정 만들기",
   "auth.email": "업무용 이메일",
@@ -59,19 +54,18 @@ export const ko: Record<MessageKey, string> = {
   "auth.signup.loginLink": "로그인",
   "auth.signup.noRecovery": "아직 이메일 인증과 비밀번호 재설정 기능이 없습니다. 비밀번호를 안전한 곳에 보관하세요.",
   "auth.signup.closed": "이 사이트는 가입을 받지 않습니다. 계정이 필요하면 사이트 운영자에게 요청하세요.",
-
   "legal.nav": "약관 및 정책",
   "legal.terms": "이용약관",
   "legal.privacy": "개인정보처리방침",
   "legal.refund": "환불 정책",
   "legal.updated": "최종 수정일: {date}",
+  "legal.englishOnly": "이 문서는 영어로만 제공됩니다.",
   "legal.business.title": "사업자 정보",
   "legal.business.name": "상호",
   "legal.business.representative": "대표자",
   "legal.business.registration": "사업자등록번호",
   "legal.business.address": "주소",
   "legal.business.email": "문의 이메일",
-
   "dash.title": "프로젝트",
   "dash.newProject": "새 프로젝트",
   "dash.stat.active": "진행 중인 프로젝트",
@@ -92,16 +86,13 @@ export const ko: Record<MessageKey, string> = {
   "dash.table.portal": "포털 링크",
   "dash.archived": "보관됨",
   "dash.stepsDone": "{total}단계 중 {done}단계",
-
   "pending.checklist": "체크리스트",
   "pending.approval": "승인",
   "pending.payment": "결제",
-
   "link.active": "활성",
   "link.expired": "만료됨",
   "link.revoked": "폐기됨",
   "link.none": "링크 없음",
-
   "new.title": "새 프로젝트",
   "new.client.legend": "고객사",
   "new.client.existing": "기존 고객사",
@@ -117,7 +108,6 @@ export const ko: Record<MessageKey, string> = {
   "template.blank.name": "빈 프로젝트",
   "template.blank.summary": "체크리스트, 마일스톤, 인보이스 없이 시작해 직접 추가합니다.",
   "template.contents": "체크리스트 {items}개, 마일스톤 {milestones}개",
-
   "proj.portal.title": "고객 포털 링크",
   "proj.portal.help": "이 링크를 가진 사람은 누구나 포털을 열 수 있습니다. 잘못 전달됐다면 재발급하세요.",
   "proj.portal.expires": "{date} 만료",
@@ -133,7 +123,6 @@ export const ko: Record<MessageKey, string> = {
   "proj.portal.reissue": "링크 재발급",
   "proj.portal.revoke": "링크 폐기",
   "proj.portal.open": "포털 열기",
-
   "proj.checklist.title": "온보딩 체크리스트",
   "proj.checklist.empty": "체크리스트 항목이 없습니다. 고객에게 받아야 할 것을 추가하세요.",
   "proj.checklist.add": "체크리스트 항목 추가",
@@ -147,7 +136,6 @@ export const ko: Record<MessageKey, string> = {
   "item.status.done": "완료",
   "item.reopen": "다시 요청",
   "item.answer": "고객 답변",
-
   "proj.milestones.title": "마일스톤",
   "proj.milestones.empty": "마일스톤이 없습니다. 고객이 승인할 단계를 추가하세요.",
   "proj.milestones.add": "마일스톤 추가",
@@ -165,7 +153,6 @@ export const ko: Record<MessageKey, string> = {
   "feedback.submitted": "승인 요청 전달",
   "feedback.approved": "고객 승인",
   "feedback.revision_requested": "고객 수정 요청",
-
   "proj.invoices.title": "인보이스",
   "proj.invoices.empty": "이 프로젝트에 인보이스가 없습니다.",
   "proj.invoices.add": "인보이스 추가",
@@ -185,7 +172,6 @@ export const ko: Record<MessageKey, string> = {
   "invoice.dueDate": "결제 기한",
   "invoice.paymentUrl": "결제 링크",
   "invoice.save": "인보이스 저장",
-
   "proj.manage.title": "프로젝트 관리",
   "proj.duplicate.title": "새 프로젝트로 복제",
   "proj.duplicate.help": "체크리스트, 마일스톤, 결제 일정을 복사합니다. 답변, 파일, 승인 내역은 복사되지 않습니다.",
@@ -195,7 +181,6 @@ export const ko: Record<MessageKey, string> = {
   "proj.archiveHelp": "보관하면 포털이 닫히고 플랜의 포털 자리가 하나 비워집니다.",
   "proj.restore": "프로젝트 복원",
   "proj.archivedBanner": "보관된 프로젝트입니다. 복원하기 전까지 포털 링크가 열리지 않습니다.",
-
   "settings.title": "설정",
   "settings.agencyName": "에이전시 이름",
   "settings.branding.title": "포털 브랜딩",
@@ -204,7 +189,6 @@ export const ko: Record<MessageKey, string> = {
   "settings.brandColorHint": "#0B5D4B 같은 16진수 값으로 입력하세요.",
   "settings.brandingLocked": "커스텀 브랜딩은 Agency 플랜에 포함됩니다. 그 전까지 포털에는 에이전시 이름과 ClientPort 기본 스타일이 표시됩니다.",
   "settings.seePlans": "플랜 보기",
-
   "billing.title": "플랜 및 결제",
   "billing.current": "현재 플랜",
   "billing.usage.limit": "활성 포털 {limit}개 중 {used}개 사용 중",
@@ -215,7 +199,6 @@ export const ko: Record<MessageKey, string> = {
   "billing.manageHint": "결제 서비스에서 확인되는 즉시 플랜 변경이 적용됩니다.",
   "billing.manage": "구독 관리 또는 취소",
   "billing.manageUnavailable": "구독을 변경하거나 취소하려면 결제 서비스에서 받은 영수증 이메일의 링크를 이용하세요.",
-
   "portal.tab.onboarding": "온보딩",
   "portal.tab.milestones": "마일스톤",
   "portal.tab.invoices": "인보이스",
@@ -260,7 +243,6 @@ export const ko: Record<MessageKey, string> = {
   "portal.unavailable.expired": "링크가 만료되었습니다. {agency}에 새 링크를 요청하세요.",
   "portal.unavailable.revoked": "링크가 교체되었습니다. {agency}에 현재 링크를 요청하세요.",
   "portal.unavailable.archived": "종료된 프로젝트입니다. 접근이 필요하면 {agency}에 문의하세요.",
-
   "ok.saved": "저장했습니다.",
   "ok.linkReissued": "새 링크를 발급했습니다. 이전 링크는 더 이상 열리지 않습니다.",
   "ok.linkRevoked": "링크를 폐기했습니다.",
@@ -271,7 +253,6 @@ export const ko: Record<MessageKey, string> = {
   "ok.invoiceAdded": "인보이스를 추가했습니다.",
   "ok.uploaded": "파일을 업로드했습니다.",
   "ok.answerSaved": "답변을 저장했습니다.",
-
   "errors.generic": "문제가 발생했습니다. 다시 시도하세요.",
   "errors.notFound": "해당 항목이 더 이상 존재하지 않습니다. 페이지를 새로 고치세요.",
   "errors.planLimit": "현재 플랜은 활성 포털 {limit}개까지 가능하며 모두 사용 중입니다. 프로젝트를 보관하거나 플랜을 업그레이드하세요.",
@@ -293,5 +274,5 @@ export const ko: Record<MessageKey, string> = {
   "errors.notAwaitingApproval": "이 마일스톤은 결정을 기다리는 상태가 아닙니다. 페이지를 새로 고치세요.",
   "errors.deliverableRequired": "승인을 요청하려면 산출물 링크나 메모를 입력하세요.",
   "errors.brandingLocked": "커스텀 브랜딩은 Agency 플랜에서 사용할 수 있습니다.",
-  "errors.wrongItemType": "이 항목은 그 방식으로 완료할 수 없습니다. 페이지를 새로 고치세요.",
-};
+  "errors.wrongItemType": "이 항목은 그 방식으로 완료할 수 없습니다. 페이지를 새로 고치세요."
+}

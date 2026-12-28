@@ -1,3 +1,5 @@
+import { INTL_LOCALES, type Locale } from "@/lib/i18n/config";
+
 /** Returns the URL if it is an absolute http(s) URL, otherwise null. Blocks `javascript:` and friends. */
 export function safeHttpUrl(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -53,13 +55,20 @@ export function parseAmountToMinor(input: string, currency: string): number | nu
   return ZERO_DECIMAL_CURRENCIES.has(currency) ? Math.round(amount) : Math.round(amount * 100);
 }
 
-export function formatMoney(amountMinor: number, currency: string, locale: string): string {
-  const major = ZERO_DECIMAL_CURRENCIES.has(currency) ? amountMinor : amountMinor / 100;
-  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { style: "currency", currency }).format(major);
+/** The currency a new project or invoice starts with for someone working in this language. */
+export function defaultCurrency(locale: Locale): (typeof CURRENCIES)[number] {
+  if (locale === "ko") return "KRW";
+  if (locale === "ja") return "JPY";
+  return "USD";
 }
 
-export function formatDate(date: Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "en-US", { dateStyle: "medium", timeZone: "UTC" }).format(
+export function formatMoney(amountMinor: number, currency: string, locale: Locale): string {
+  const major = ZERO_DECIMAL_CURRENCIES.has(currency) ? amountMinor : amountMinor / 100;
+  return new Intl.NumberFormat(INTL_LOCALES[locale], { style: "currency", currency }).format(major);
+}
+
+export function formatDate(date: Date, locale: Locale): string {
+  return new Intl.DateTimeFormat(INTL_LOCALES[locale], { dateStyle: "medium", timeZone: "UTC" }).format(
     date,
   );
 }

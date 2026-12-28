@@ -23,12 +23,23 @@ export const PAYMENT_PROVIDER = "Creem";
 export const LEGAL_PAGES = ["terms", "privacy", "refund"] as const;
 export type LegalSlug = (typeof LEGAL_PAGES)[number];
 
+/**
+ * The legal documents and the business details exist in English, the original,
+ * and Korean. Every other interface language reads the English original.
+ */
+export type LegalLocale = "en" | "ko";
+
+export function legalLocale(locale: Locale): LegalLocale {
+  return locale === "ko" ? "ko" : "en";
+}
+
 export function businessDetails(locale: Locale) {
+  const language = legalLocale(locale);
   return {
-    name: locale === "ko" ? `${BUSINESS.name.ko} (${BUSINESS.name.en})` : `${BUSINESS.name.en} (${BUSINESS.name.ko})`,
-    representative: BUSINESS.representative[locale],
+    name: language === "ko" ? `${BUSINESS.name.ko} (${BUSINESS.name.en})` : `${BUSINESS.name.en} (${BUSINESS.name.ko})`,
+    representative: BUSINESS.representative[language],
     registrationNumber: BUSINESS.registrationNumber,
-    address: BUSINESS.address[locale],
+    address: BUSINESS.address[language],
     email: BUSINESS.email,
   };
 }

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { SiteFooter } from "@/components/SiteFooter";
-import { LocaleScope, LocaleToggle, Wordmark } from "@/components/ui";
+import { LocaleScope, Wordmark } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/session";
 import type { Locale, Translator } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
@@ -19,11 +20,11 @@ export async function AuthShell({
   const { locale, t } = await getI18n();
   return (
     <LocaleScope locale={locale} className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <Link href="/" aria-label="ClientPort">
           <Wordmark className="text-lg" />
         </Link>
-        <LocaleToggle locale={locale} label={t("common.language")} />
+        <LanguageSwitcher />
       </header>
       <main className="mx-auto w-full max-w-sm flex-1 px-6 py-10">
         <h1 className="text-2xl font-semibold tracking-tight">{title(t)}</h1>

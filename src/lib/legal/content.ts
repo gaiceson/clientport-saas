@@ -1,14 +1,14 @@
 import type { Locale } from "@/lib/i18n/dictionaries";
 import { PLANS } from "@/lib/plans";
 import { MAX_PROJECT_UPLOAD_BYTES, MAX_PROJECT_UPLOADS, MAX_UPLOAD_BYTES } from "@/lib/storage";
-import { BUSINESS, PAYMENT_PROVIDER, type LegalSlug } from "./business";
+import { BUSINESS, legalLocale, PAYMENT_PROVIDER, type LegalLocale, type LegalSlug } from "./business";
 
 export type LegalBlock = string | { list: string[] };
 export type LegalSection = { heading: string; body: LegalBlock[] };
 export type LegalDocument = { title: string; updated: string; intro: string; sections: LegalSection[] };
 
 /** Date the three documents below were last changed. Update it with any edit to their text. */
-export const LEGAL_UPDATED = { en: "December 25, 2026", ko: "2026년 12월 25일" } as const;
+export const LEGAL_UPDATED = { en: "December 29, 2026", ko: "2026년 12월 29일" } as const;
 
 export type LegalContext = {
   /** Provider-hosted page where a subscriber manages or cancels the subscription, when configured. */
@@ -301,7 +301,7 @@ function privacyEn(): LegalDocument {
           {
             list: [
               "cp_session: keeps you signed in. Set when you log in, readable only by the server, and valid for up to 30 days.",
-              "cp_locale: remembers the language you chose. Kept for one year.",
+              "lang: remembers the language you chose. Kept for one year. The same choice is also saved in your browser's local storage under the same name, so it can be restored if the cookie is cleared.",
             ],
           },
           "We set no advertising or analytics cookies. Client portals need no login cookie; access is through the portal link.",
@@ -407,7 +407,7 @@ function privacyKo(): LegalDocument {
           {
             list: [
               "cp_session: 로그인 상태를 유지합니다. 로그인 시 설정되며 서버만 읽을 수 있고 최대 30일간 유효합니다.",
-              "cp_locale: 선택한 언어를 기억합니다. 1년간 보관됩니다.",
+              "lang: 선택한 언어를 기억합니다. 1년간 보관됩니다. 쿠키가 지워져도 복원할 수 있도록 같은 값이 브라우저의 로컬 스토리지에도 같은 이름으로 저장됩니다.",
             ],
           },
           "광고 또는 분석 쿠키는 설정하지 않습니다. 고객 포털은 로그인 쿠키를 사용하지 않으며 포털 링크로 접근합니다.",
@@ -568,12 +568,13 @@ function refundKo({ billingPortalUrl }: LegalContext): LegalDocument {
   };
 }
 
-const BUILDERS: Record<LegalSlug, Record<Locale, (context: LegalContext) => LegalDocument>> = {
+const BUILDERS: Record<LegalSlug, Record<LegalLocale, (context: LegalContext) => LegalDocument>> = {
   terms: { en: termsEn, ko: termsKo },
   privacy: { en: privacyEn, ko: privacyKo },
   refund: { en: refundEn, ko: refundKo },
 };
 
+/** The document in Korean for Korean readers and in the English original for everyone else. */
 export function legalDocument(slug: LegalSlug, locale: Locale, context: LegalContext = { billingPortalUrl: null }): LegalDocument {
-  return BUILDERS[slug][locale](context);
+  return BUILDERS[slug][legalLocale(locale)](context);
 }

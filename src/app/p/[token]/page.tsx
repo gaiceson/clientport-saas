@@ -3,7 +3,8 @@ import Link from "next/link";
 import { io } from "next/cache";
 import { Suspense, type CSSProperties } from "react";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
-import { LocaleScope, LocaleToggle, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { LocaleScope, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
 import { getDb } from "@/db";
 import type { Locale, Translator } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
@@ -56,7 +57,7 @@ async function Portal({
       <LocaleScope locale={locale} className="mx-auto w-full max-w-lg flex-1 px-6 py-20">
         <div className="mb-8 flex items-center justify-between">
           <Wordmark />
-          <LocaleToggle locale={locale} label={t("common.language")} />
+          <LanguageSwitcher />
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">{t("portal.unavailable.title")}</h1>
         <p className="mt-3 text-muted" data-testid="portal-unavailable" data-reason={access.reason}>
@@ -102,7 +103,7 @@ async function Portal({
                   {agency.name}
                 </span>
               </div>
-              <LocaleToggle locale={locale} label={t("common.language")} />
+              <LanguageSwitcher />
             </div>
 
             <h1 className="mt-6 text-2xl font-semibold tracking-tight">{project.name}</h1>

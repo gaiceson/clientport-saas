@@ -1,4 +1,4 @@
-export const en = {
+{
   "common.save": "Save changes",
   "common.delete": "Delete",
   "common.add": "Add",
@@ -9,17 +9,14 @@ export const en = {
   "common.back": "All projects",
   "common.loading": "Loading…",
   "common.language": "Language",
-
   "nav.projects": "Projects",
   "nav.settings": "Settings",
   "nav.billing": "Plan and billing",
   "nav.logout": "Log out",
   "nav.login": "Log in",
   "nav.signup": "Start free",
-
   "landing.title": "One link where your client hands over files, signs off work, and sees what's due.",
-  "landing.subtitle":
-    "ClientPort gives every project a private portal. No client logins, no chasing attachments across email threads.",
+  "landing.subtitle": "ClientPort gives every project a private portal. No client logins, no chasing attachments across email threads.",
   "landing.cta": "Create your first portal",
   "landing.secondaryCta": "Log in",
   "landing.preview.caption": "What your client sees",
@@ -42,7 +39,6 @@ export const en = {
   "pricing.feature.approvals": "Milestone approvals and invoices",
   "pricing.feature.branding": "Your logo and brand color on the portal",
   "pricing.feature.noBranding": "ClientPort branding on the portal",
-
   "auth.login.title": "Log in to ClientPort",
   "auth.signup.title": "Create your agency account",
   "auth.email": "Work email",
@@ -58,19 +54,18 @@ export const en = {
   "auth.signup.loginLink": "Log in",
   "auth.signup.noRecovery": "There is no email verification or password reset yet, so keep this password somewhere safe.",
   "auth.signup.closed": "Signup is closed on this site. Ask the site owner for an account.",
-
   "legal.nav": "Legal",
   "legal.terms": "Terms of Service",
   "legal.privacy": "Privacy Policy",
   "legal.refund": "Refund Policy",
   "legal.updated": "Last updated: {date}",
+  "legal.englishOnly": "This document is available in English only.",
   "legal.business.title": "Business information",
   "legal.business.name": "Business name",
   "legal.business.representative": "Representative",
   "legal.business.registration": "Business registration no.",
   "legal.business.address": "Address",
   "legal.business.email": "Contact email",
-
   "dash.title": "Projects",
   "dash.newProject": "New project",
   "dash.stat.active": "Active projects",
@@ -91,16 +86,13 @@ export const en = {
   "dash.table.portal": "Portal link",
   "dash.archived": "Archived",
   "dash.stepsDone": "{done} of {total} steps",
-
   "pending.checklist": "Checklist",
   "pending.approval": "Approval",
   "pending.payment": "Payment",
-
   "link.active": "Active",
   "link.expired": "Expired",
   "link.revoked": "Revoked",
   "link.none": "No link",
-
   "new.title": "New project",
   "new.client.legend": "Client",
   "new.client.existing": "Existing client",
@@ -116,7 +108,6 @@ export const en = {
   "template.blank.name": "Blank project",
   "template.blank.summary": "No checklist, milestones or invoices. Add your own.",
   "template.contents": "{items} checklist items, {milestones} milestones",
-
   "proj.portal.title": "Client portal link",
   "proj.portal.help": "Anyone with this link can open the portal. Reissue it if it reaches the wrong person.",
   "proj.portal.expires": "Expires {date}",
@@ -132,7 +123,6 @@ export const en = {
   "proj.portal.reissue": "Reissue link",
   "proj.portal.revoke": "Revoke link",
   "proj.portal.open": "Open portal",
-
   "proj.checklist.title": "Onboarding checklist",
   "proj.checklist.empty": "No checklist items. Add what you need from the client.",
   "proj.checklist.add": "Add checklist item",
@@ -146,7 +136,6 @@ export const en = {
   "item.status.done": "Done",
   "item.reopen": "Reopen",
   "item.answer": "Client's answer",
-
   "proj.milestones.title": "Milestones",
   "proj.milestones.empty": "No milestones. Add the stages the client signs off on.",
   "proj.milestones.add": "Add milestone",
@@ -164,7 +153,6 @@ export const en = {
   "feedback.submitted": "Sent for approval",
   "feedback.approved": "Approved by client",
   "feedback.revision_requested": "Client requested a revision",
-
   "proj.invoices.title": "Invoices",
   "proj.invoices.empty": "No invoices on this project.",
   "proj.invoices.add": "Add invoice",
@@ -184,7 +172,6 @@ export const en = {
   "invoice.dueDate": "Due date",
   "invoice.paymentUrl": "Payment link",
   "invoice.save": "Save invoice",
-
   "proj.manage.title": "Manage project",
   "proj.duplicate.title": "Duplicate as a new project",
   "proj.duplicate.help": "Copies the checklist, milestones and invoice schedule. Answers, files and approvals are not copied.",
@@ -194,7 +181,6 @@ export const en = {
   "proj.archiveHelp": "Archiving closes the portal and frees its slot on your plan.",
   "proj.restore": "Restore project",
   "proj.archivedBanner": "This project is archived. Its portal link does not work until you restore it.",
-
   "settings.title": "Settings",
   "settings.agencyName": "Agency name",
   "settings.branding.title": "Portal branding",
@@ -203,7 +189,6 @@ export const en = {
   "settings.brandColorHint": "Hex value, for example #0B5D4B.",
   "settings.brandingLocked": "Custom branding is part of the Agency plan. Until then, portals show your agency name with ClientPort styling.",
   "settings.seePlans": "See plans",
-
   "billing.title": "Plan and billing",
   "billing.current": "Current plan",
   "billing.usage.limit": "{used} of {limit} active portals in use",
@@ -214,7 +199,6 @@ export const en = {
   "billing.manageHint": "Plan changes apply as soon as your payment provider confirms them.",
   "billing.manage": "Manage or cancel subscription",
   "billing.manageUnavailable": "To change or cancel your subscription, use the link in the receipt email from your payment provider.",
-
   "portal.tab.onboarding": "Onboarding",
   "portal.tab.milestones": "Milestones",
   "portal.tab.invoices": "Invoices",
@@ -259,7 +243,6 @@ export const en = {
   "portal.unavailable.expired": "The link has expired. Ask {agency} to send you a new one.",
   "portal.unavailable.revoked": "The link was replaced. Ask {agency} for the current one.",
   "portal.unavailable.archived": "This project has been closed. Contact {agency} if you still need access.",
-
   "ok.saved": "Saved.",
   "ok.linkReissued": "New link issued. The previous link no longer works.",
   "ok.linkRevoked": "Link revoked.",
@@ -270,11 +253,9 @@ export const en = {
   "ok.invoiceAdded": "Invoice added.",
   "ok.uploaded": "File uploaded.",
   "ok.answerSaved": "Answer saved.",
-
   "errors.generic": "Something went wrong. Try again.",
   "errors.notFound": "That item no longer exists. Reload the page.",
-  "errors.planLimit":
-    "Your plan allows {limit} active portal(s) and all are in use. Archive a project or upgrade your plan to add another.",
+  "errors.planLimit": "Your plan allows {limit} active portal(s) and all are in use. Archive a project or upgrade your plan to add another.",
   "errors.invalidInput": "Fill in the required fields.",
   "errors.emailTaken": "An account with this email already exists. Log in instead.",
   "errors.invalidCredentials": "Email or password is incorrect.",
@@ -288,13 +269,10 @@ export const en = {
   "errors.linkInactive": "This link is no longer active. Reissue a link first.",
   "errors.fileTooLarge": "That file is larger than 10 MB. Compress it or split it into parts.",
   "errors.fileMissing": "Choose a file before uploading.",
-  "errors.uploadLimit":
-    "This project has reached its upload limit ({files} files or {megabytes} MB in total). Ask the team to remove files that are no longer needed.",
+  "errors.uploadLimit": "This project has reached its upload limit ({files} files or {megabytes} MB in total). Ask the team to remove files that are no longer needed.",
   "errors.commentRequired": "Describe what should change so the team knows what to revise.",
   "errors.notAwaitingApproval": "This milestone is not waiting for a decision. Reload the page.",
   "errors.deliverableRequired": "Add a deliverable link or a note before requesting approval.",
   "errors.brandingLocked": "Custom branding is available on the Agency plan.",
-  "errors.wrongItemType": "This item cannot be completed that way. Reload the page.",
-} as const;
-
-export type MessageKey = keyof typeof en;
+  "errors.wrongItemType": "This item cannot be completed that way. Reload the page."
+}

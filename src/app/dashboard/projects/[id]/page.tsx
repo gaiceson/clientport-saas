@@ -26,7 +26,7 @@ import { EXPIRY_PRESETS, linkState, portalPath } from "@/lib/portal-links";
 import { isOverdue } from "@/lib/progress";
 import { ServiceError } from "@/lib/services/errors";
 import { getProjectBundle, type ProjectBundle } from "@/lib/services/projects";
-import { amountInputValue, CURRENCIES, dateInputValue, formatDate, formatMoney } from "@/lib/validation";
+import { amountInputValue, CURRENCIES, dateInputValue, defaultCurrency, formatDate, formatMoney } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -443,7 +443,7 @@ function InvoiceFields({ invoice, t, defaultCurrency }: { invoice?: Invoice; t: 
 
 function InvoicesPanel({ bundle, t, locale }: PanelProps & { locale: Locale }) {
   const { invoices, project } = bundle;
-  const defaultCurrency = invoices[0]?.currency ?? (locale === "ko" ? "KRW" : "USD");
+  const initialCurrency = invoices[0]?.currency ?? defaultCurrency(locale);
 
   return (
     <section className="panel" aria-labelledby="invoices-heading">
@@ -469,7 +469,7 @@ function InvoicesPanel({ bundle, t, locale }: PanelProps & { locale: Locale }) {
               </div>
               <ActionForm action={invoiceAction} label={invoice.label} className="space-y-3">
                 <input type="hidden" name="invoiceId" value={invoice.id} />
-                <InvoiceFields invoice={invoice} t={t} defaultCurrency={defaultCurrency} />
+                <InvoiceFields invoice={invoice} t={t} defaultCurrency={initialCurrency} />
                 <div className="flex gap-2">
                   <SubmitButton variant="secondary" name="intent" value="save">
                     {t("invoice.save")}
@@ -487,7 +487,7 @@ function InvoicesPanel({ bundle, t, locale }: PanelProps & { locale: Locale }) {
         <summary className="cursor-pointer text-sm font-medium text-accent">{t("proj.invoices.add")}</summary>
         <ActionForm action={addInvoiceAction} label={t("proj.invoices.add")} className="mt-4 space-y-3">
           <input type="hidden" name="projectId" value={project.id} />
-          <InvoiceFields t={t} defaultCurrency={defaultCurrency} />
+          <InvoiceFields t={t} defaultCurrency={initialCurrency} />
           <SubmitButton variant="secondary">{t("common.add")}</SubmitButton>
         </ActionForm>
       </details>

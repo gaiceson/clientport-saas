@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getI18n } from "@/lib/i18n/server";
 import { BLANK_TEMPLATE, listClients } from "@/lib/services/projects";
 import { TEMPLATES } from "@/lib/templates";
-import { CURRENCIES } from "@/lib/validation";
+import { CURRENCIES, defaultCurrency } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "New project" };
 
@@ -99,7 +99,7 @@ async function NewProject() {
             <input className="field tabular-nums" name="budget" inputMode="decimal" placeholder="10000" />
           </Field>
           <Field label={t("new.currency")}>
-            <select className="field" name="currency" defaultValue={locale === "ko" ? "KRW" : "USD"}>
+            <select className="field" name="currency" defaultValue={defaultCurrency(locale)}>
               {CURRENCIES.map((currency) => (
                 <option key={currency}>{currency}</option>
               ))}

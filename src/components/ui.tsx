@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { setLocaleAction } from "@/app/actions";
-import { LOCALES, type Locale } from "@/lib/i18n/dictionaries";
+import { I18nProvider } from "@/components/I18nProvider";
+import { dictionaries, type Locale } from "@/lib/i18n/dictionaries";
 
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
@@ -11,35 +11,6 @@ export function Wordmark({ className = "" }: { className?: string }) {
       </svg>
       ClientPort
     </span>
-  );
-}
-
-const LOCALE_LABELS: Record<Locale, { short: string; full: string }> = {
-  en: { short: "EN", full: "English" },
-  ko: { short: "KO", full: "한국어" },
-};
-
-/** EN/KO switch. A plain form, so it works without client-side JavaScript. */
-export function LocaleToggle({ locale, label }: { locale: Locale; label: string }) {
-  return (
-    <form action={setLocaleAction} role="group" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-line-strong">
-      {LOCALES.map((option) => (
-        <button
-          key={option}
-          type="submit"
-          name="locale"
-          value={option}
-          lang={option}
-          aria-pressed={option === locale}
-          title={LOCALE_LABELS[option].full}
-          className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
-            option === locale ? "bg-ink text-white" : "bg-surface text-muted hover:text-ink"
-          }`}
-        >
-          {LOCALE_LABELS[option].short}
-        </button>
-      ))}
-    </form>
   );
 }
 
@@ -109,12 +80,17 @@ export function Field({
   );
 }
 
-/** Sets `lang` for the subtree, because the document-level `lang` is static. */
+/**
+ * Wraps a page in its language: sets `lang` for the subtree (the document-level
+ * `lang` is static) and hands the active dictionary to client components.
+ */
 export function LocaleScope({ locale, children, className }: { locale: Locale; children: ReactNode; className?: string }) {
   return (
-    <div lang={locale} className={className}>
-      {children}
-    </div>
+    <I18nProvider locale={locale} messages={dictionaries[locale]}>
+      <div lang={locale} className={className}>
+        {children}
+      </div>
+    </I18nProvider>
   );
 }
 

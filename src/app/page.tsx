@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { SiteFooter } from "@/components/SiteFooter";
-import { LocaleScope, LocaleToggle, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
+import { LocaleScope, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
 import { PLANS } from "@/lib/plans";
+import { getTemplate } from "@/lib/templates";
 
 export default function HomePage() {
   return (
@@ -18,6 +20,8 @@ async function Landing() {
   const { locale, t } = await getI18n();
 
   const steps = ["1", "2", "3"] as const;
+  // The preview card borrows its two sample rows from the website template, in the visitor's language.
+  const preview = getTemplate("web");
   const plans = [
     { tier: "free", features: ["pricing.free.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
     { tier: "pro", features: ["pricing.pro.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
@@ -27,11 +31,12 @@ async function Landing() {
   return (
     <LocaleScope locale={locale} className="flex flex-1 flex-col bg-surface">
       <header className="border-b border-line">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:gap-4 sm:px-6">
           <Wordmark className="text-lg" />
-          <nav className="flex items-center gap-3">
-            <LocaleToggle locale={locale} label={t("common.language")} />
-            <Link href="/login" className="btn-quiet">
+          <nav className="flex items-center gap-2 sm:gap-3">
+            <LanguageSwitcher />
+            {/* On phones the hero's own "Log in" button, right below, does this job. */}
+            <Link href="/login" className="btn-quiet hidden sm:inline-flex">
               {t("nav.login")}
             </Link>
             <Link href="/signup" className="btn-primary">
@@ -71,12 +76,12 @@ async function Landing() {
               </div>
               <ul className="divide-y divide-line text-sm">
                 <li className="flex items-center justify-between gap-3 px-5 py-3">
-                  <span>{locale === "ko" ? "로고 파일 업로드" : "Upload your logo files"}</span>
+                  <span>{preview?.checklist[0].title[locale]}</span>
                   <span className="badge-done">{t("portal.item.done")}</span>
                 </li>
                 <li className="px-5 py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span>{locale === "ko" ? "와이어프레임" : "Wireframes"}</span>
+                    <span>{preview?.milestones[0].title[locale]}</span>
                     <span className="badge-wait">{t("milestone.status.in_review")}</span>
                   </div>
                   <div className="mt-3 flex gap-2">

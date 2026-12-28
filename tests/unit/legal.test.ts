@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { dictionaries, LOCALES } from "@/lib/i18n/dictionaries";
-import { BUSINESS, businessDetails, LEGAL_PAGES } from "@/lib/legal/business";
+import { BUSINESS, businessDetails, LEGAL_PAGES, legalLocale } from "@/lib/legal/business";
 import { legalDocument, type LegalDocument } from "@/lib/legal/content";
 import { PLANS } from "@/lib/plans";
+
+/** The languages the documents are written in. Every other interface language shows the English original. */
+const WRITTEN = ["en", "ko"] as const;
 
 const textOf = (document: LegalDocument) =>
   [
@@ -12,7 +15,7 @@ const textOf = (document: LegalDocument) =>
   ].join("\n");
 
 describe("legal documents", () => {
-  it("exist for every page in both languages, with the same structure", () => {
+  it("exist for every page in English and Korean, with the same structure", () => {
     for (const slug of LEGAL_PAGES) {
       const en = legalDocument(slug, "en");
       const ko = legalDocument(slug, "ko");
@@ -20,7 +23,7 @@ describe("legal documents", () => {
       expect(en.sections.length).toBeGreaterThanOrEqual(6);
       // A section added to one language and forgotten in the other shows up here.
       expect(ko.sections.map((section) => section.body.length)).toEqual(en.sections.map((section) => section.body.length));
-      for (const locale of LOCALES) {
+      for (const locale of WRITTEN) {
         const document = legalDocument(slug, locale);
         expect(document.updated).toMatch(/2026/);
         expect(textOf(document)).toContain(BUSINESS.email);
@@ -32,7 +35,7 @@ describe("legal documents", () => {
   });
 
   it("quote the prices from the plan table, so they cannot drift apart", () => {
-    for (const locale of LOCALES) {
+    for (const locale of WRITTEN) {
       for (const slug of ["terms", "refund"] as const) {
         const text = textOf(legalDocument(slug, locale));
         expect(text).toContain(`US$${PLANS.pro.priceMonthly}`);
@@ -63,7 +66,7 @@ describe("legal documents", () => {
 
   it("refund policy links the customer portal when one is configured, and says where to find it otherwise", () => {
     const portal = "https://creem.io/my-orders/login";
-    for (const locale of LOCALES) {
+    for (const locale of WRITTEN) {
       expect(textOf(legalDocument("refund", locale, { billingPortalUrl: portal }))).toContain(portal);
       expect(textOf(legalDocument("refund", locale))).not.toContain("https://");
     }
@@ -74,17 +77,36 @@ describe("legal documents", () => {
   it("privacy policy names who is responsible and each processor", () => {
     const en = textOf(legalDocument("privacy", "en"));
     const ko = textOf(legalDocument("privacy", "ko"));
-    for (const name of ["Creem", "Hostinger", "Cloudflare", "cp_session", "cp_locale"]) {
+    for (const name of ["Creem", "Hostinger", "Cloudflare", "cp_session", "lang:"]) {
       expect(en).toContain(name);
       expect(ko).toContain(name);
     }
     expect(en).toContain(BUSINESS.representative.en);
     expect(ko).toContain(`개인정보 보호책임자는 ${BUSINESS.representative.ko}`);
   });
+
+  it("privacy policy says the language choice is also kept in local storage", () => {
+    expect(textOf(legalDocument("privacy", "en"))).toMatch(/lang: remembers the language you chose\..*local storage/);
+    expect(textOf(legalDocument("privacy", "ko"))).toMatch(/lang: 선택한 언어를 기억합니다\..*로컬 스토리지/);
+    for (const locale of WRITTEN) expect(textOf(legalDocument("privacy", locale))).not.toContain("cp_locale");
+  });
+
+  it("stay in the English original for Japanese and Spanish readers", () => {
+    expect(LOCALES.map(legalLocale)).toEqual(["en", "ko", "en", "en"]);
+    for (const slug of LEGAL_PAGES) {
+      for (const locale of ["ja", "es"] as const) {
+        expect(legalDocument(slug, locale)).toEqual(legalDocument(slug, "en"));
+        // The footer link to the page is still in the reader's language.
+        expect(dictionaries[locale][`legal.${slug}`]).not.toBe(dictionaries.en[`legal.${slug}`]);
+      }
+    }
+  });
 });
 
 describe("business information", () => {
-  it("carries the registered details in both languages", () => {
+  it("carries the registered details in Korean and in English, which the other languages share", () => {
+    expect(businessDetails("ja")).toEqual(businessDetails("en"));
+    expect(businessDetails("es")).toEqual(businessDetails("en"));
     expect(businessDetails("ko")).toEqual({
       name: "해인링크 (HAEIN LINK)",
       representative: "손동현",

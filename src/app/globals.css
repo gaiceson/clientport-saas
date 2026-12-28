@@ -4,7 +4,7 @@
 @import "@fontsource/ibm-plex-sans/latin-600.css";
 
 @theme {
-  /* IBM Plex Sans for Latin; Korean falls through to the platform's own gothic. */
+  /* IBM Plex Sans for Latin (English, Spanish); Korean falls through to the platform's own gothic. */
   --font-sans: "IBM Plex Sans", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
 
   --color-page: #f4f6f5;
@@ -46,6 +46,16 @@ body {
   outline-offset: 2px;
 }
 
+/* Japanese needs its own fallbacks: a Korean font would draw kanji in Korean letterforms. */
+:lang(ja) {
+  font-family: "IBM Plex Sans", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Japanese has no spaces, so headings would wrap mid-word; break them between phrases where the browser can. */
+:lang(ja) :is(h1, h2, h3) {
+  word-break: auto-phrase;
+}
+
 @layer components {
   .btn-primary,
   .btn-secondary,
@@ -69,6 +79,19 @@ body {
   }
   .btn-quiet {
     @apply border-transparent bg-transparent px-2 text-muted hover:bg-page hover:text-ink;
+  }
+
+  /* Language menu: a button-shaped label with a transparent native <select> laid over it. */
+  .lang-switch {
+    @apply relative inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2.5 text-sm font-medium text-ink hover:bg-page;
+  }
+  .lang-switch select {
+    /* 16px keeps iOS from zooming the page when the picker opens. */
+    @apply absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0;
+  }
+  .lang-switch:has(select:focus-visible) {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
   }
 
   .field {

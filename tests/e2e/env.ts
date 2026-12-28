@@ -1,6 +1,16 @@
 /** Settings shared by the Playwright config (to start the app) and the specs (to talk to it). */
-export const PORT = 3100;
+// 3100 unless E2E_PORT says otherwise, for machines where something else already listens there.
+export const PORT = Number(process.env.E2E_PORT) || 3100;
 export const BASE_URL = `http://localhost:${PORT}`;
+
+/** A portal link as the dashboard shows it: the app's origin, /p/, and a 43-character token. */
+export const PORTAL_URL_PATTERN = new RegExp(`^${BASE_URL}/p/[A-Za-z0-9_-]{43}$`);
+
+/**
+ * The language menu of the page on screen. After a link is followed the previous page stays in the
+ * DOM, hidden (Next keeps it for the Back button), so there can be a second, invisible menu.
+ */
+export const LANGUAGE_MENU = '[data-testid="language-select"]:visible';
 
 export const ADMIN = { email: "admin@clientport.test", password: "e2e-admin-password" };
 
@@ -16,5 +26,7 @@ export const SERVER_ENV = {
   CHECKOUT_URL_PRO: "https://checkout.example.test/pro",
   CHECKOUT_URL_AGENCY: "https://checkout.example.test/agency",
   BILLING_PORTAL_URL: "https://billing.example.test/portal",
+  // `next start` listens on PORT.
+  PORT: String(PORT),
   NEXT_TELEMETRY_DISABLED: "1",
 };

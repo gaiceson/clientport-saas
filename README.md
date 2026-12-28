@@ -6,7 +6,7 @@ Client portals for agencies. Each project gets one private link where the client
 - **Client portal** (`/p/[token]`): no login. Onboarding checklist (file uploads, written answers, confirmations), milestone approval with revision comments, invoice schedule with external payment links. Shows the agency's logo and brand color on the Agency plan.
 - **Plans**: Free (1 active portal), Pro ($49/mo, 15 portals), Agency ($99/mo, unlimited plus custom branding), enforced server-side.
 - **Billing webhook** (`/api/webhooks/billing`): one endpoint for Stripe, Polar and Creem that verifies the signature and updates the agency's plan.
-- **Languages**: English by default, Korean via the EN/KO toggle on every screen.
+- **Languages**: English (default), Korean, Japanese and Spanish, chosen from a menu in the header of every screen. The address never changes with the language.
 
 ## 한국어 요약
 
@@ -75,16 +75,28 @@ npm run test:e2e                  # end-to-end scenarios
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and pull request to `master`, on Node 22: one job for `npm ci`, typecheck, lint, unit tests and the production build, and a second job that installs Chromium and runs the Playwright suite. Neither job needs secrets.
 
-**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, the legal documents (same structure in both languages, prices taken from the plan table, the refund terms), and the EN/KO dictionaries. One test runs the same migrations and service code through the libSQL driver.
+**Unit tests** (`tests/unit`) run against an in-memory SQLite database with the real migrations applied. They cover plan limits, progress, link expiry and reissue, templates, the client portal actions and upload ceilings, milestone approval, invoices, tenant isolation, login and signup throttling, webhook signatures for all three providers, event handling and idempotency, startup configuration checks, the S3 storage driver, the legal documents (same structure in English and Korean, prices taken from the plan table, the refund terms), and the four dictionaries: identical key sets with every missing or extra key named, no empty text, matching `{placeholders}`, no copied-over English. One test runs the same migrations and service code through the libSQL driver.
 
-**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan and the subscription-management link that then appears, link reissue, Agency branding, the legal pages answering 200 without a session and being linked from the landing, login and signup footers, the security headers on pages and API routes, signup, and the language toggle.
+**End-to-end tests** (`tests/e2e`) build the app, start it on port 3100 (set `E2E_PORT` if something else is listening there) with a fresh database at `./.data/e2e.db`, and drive a real browser through: admin login, project creation from a template, the client opening the portal link in a separate cookie-less browser context, completing the checklist, approving one milestone and requesting a revision on another, the invoice tab, the Free plan blocking a second portal, a signed webhook upgrading the plan and the subscription-management link that then appears, link reissue, Agency branding, the legal pages answering 200 without a session and being linked from the landing, login and signup footers, the security headers on pages and API routes, and signup. `i18n.spec.ts` switches EN → KO → JA → ES on the landing page, login, signup, the dashboard and a client portal, reloads after each switch to see that it was kept, clears the cookie to see localStorage restore it, and at 375px checks that no screen scrolls sideways in any language.
+
+## Languages
+
+The interface is in English (default), Korean, Japanese and Spanish. There are no `/en/` or `/ko/` paths: every URL, including portal links and the billing webhook, is the same in all four.
+
+- **Text** lives in `locales/{en,ko,ja,es}.json`, one flat `"key": "text"` file per language with `{name}` placeholders. The four files must hold the same keys; `npm test` names any key that is missing or extra.
+- **The choice** is stored in a `lang` cookie (one year) and, as a second copy, in `localStorage` under `lang`. The server reads the cookie and renders the page in that language, so nothing flashes in English first. If the cookie is gone but `localStorage` still has the choice, the page puts the cookie back and re-renders.
+- **In the browser**, `LocaleScope` (`src/components/ui.tsx`) wraps each screen in `I18nProvider`, a React context holding the active language, its dictionary and `setLocale`. Client components read it with `useI18n()`; server components call `getI18n()` (`src/lib/i18n/server.ts`).
+- **The menu** (`src/components/LanguageSwitcher.tsx`) sits at the right of the header on the landing page, login, signup, the dashboard, the client portal and the legal pages. Picking a language saves it and re-renders the page at once. It needs JavaScript.
+- **Also per language**: dates and amounts (`Intl`, `INTL_LOCALES` in `src/lib/i18n/config.ts`), the three project templates (`src/lib/templates.ts`), and the default currency of a new project (KRW for Korean, JPY for Japanese, otherwise USD). Plan names and the `$49` / `$99` prices are the same everywhere.
+
+To add a language: add its code to `LOCALES`, `LOCALE_NAMES` and `INTL_LOCALES` in `src/lib/i18n/config.ts`, add `locales/<code>.json` and import it in `src/lib/i18n/dictionaries.ts`, and add its text to the templates. TypeScript and the unit tests point at everything still missing.
 
 ## Legal pages and business information
 
-`/terms`, `/privacy` and `/refund` are public (no login), in English and Korean, and linked from the footer of the landing, login and signup pages and from `/dashboard/billing`. Each page ends with the seller's business details, and the footer repeats them.
+`/terms`, `/privacy` and `/refund` are public (no login), written in English (the original) and Korean, and linked from the footer of the landing, login and signup pages and from `/dashboard/billing`. Each page ends with the seller's business details, and the footer repeats them.
 
 - **Business details** (name, representative, registration number, address, contact email) are in `src/lib/legal/business.ts`. Change them there; pages, footer and policy text all read from it.
-- **Policy text** is in `src/lib/legal/content.ts`, one builder per page and language. Prices and upload limits are read from `src/lib/plans.ts` and `src/lib/storage.ts`, and the refund policy names `BILLING_PORTAL_URL` as the place to cancel when it is set.
+- **Policy text** is in `src/lib/legal/content.ts`, one builder per page and language. Japanese and Spanish readers get the English original with a one-line notice; only the header and footer around it are translated. Prices and upload limits are read from `src/lib/plans.ts` and `src/lib/storage.ts`, and the refund policy names `BILLING_PORTAL_URL` as the place to cancel when it is set.
 - The text describes this deployment: Creem as Merchant of Record, Hostinger hosting, Cloudflare in front, Korean governing law. **It is a draft written without legal review.** Read it against how you actually operate, and update `PAYMENT_PROVIDER`, the processors listed in the privacy policy and `LEGAL_UPDATED` when that changes.
 - Not included because they were not provided: a mail-order sales registration number (통신판매업 신고번호) and a phone number. Add them to `business.ts` and the footer if they apply to you.
 
@@ -253,7 +265,8 @@ Real keys go in `.env.local` or your host's secret store. `.env.example` is the 
 drizzle/                 SQL migrations
 scripts/                 migrate, seed, E2E database reset
 src/app/                 routes: landing, (auth), (legal), dashboard, p/[token], api
-src/components/          shared UI (forms, progress track, locale toggle, footer)
+locales/                 en.json, ko.json, ja.json, es.json: the interface text
+src/components/          shared UI (forms, progress track, language menu and context, footer)
 src/db/                  schema, driver selection, migrations runner
 src/lib/                 plans, progress, portal links, templates, validation, i18n, billing, legal
 src/lib/services/        database operations: accounts, projects, portal, billing
@@ -271,5 +284,5 @@ tests/unit, tests/e2e    Vitest and Playwright
 - No email is sent: the agency copies the portal link and shares it. There is no email verification and no password reset (the signup form says so); a lost password means a new hash written to the `users` table by hand.
 - Signup is open to anyone unless `ALLOW_SIGNUP=false`, and is protected only by the per-address rate limit. There is no CAPTCHA (Turnstile or similar) and no invite flow; with signup closed, run `npm run db:seed` with a new `SEED_ADMIN_EMAIL` for each account.
 - Portal links are not rate limited. The token is 256 bits, so guessing is not the concern; request volume from someone who holds a link is bounded only by the upload ceilings.
-- Template text is written into a project in the language the agency was using when it created the project; the portal's language toggle translates the interface, not that content.
+- Template text is written into a project in the language the agency was using when it created the project; the portal's language menu translates the interface, not that content.
 - The agency logo is a URL to an image hosted elsewhere, not an upload.

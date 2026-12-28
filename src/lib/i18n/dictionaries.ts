@@ -1,27 +1,14 @@
-import { en, type MessageKey } from "./en";
-import { ko } from "./ko";
+import en from "../../../locales/en.json";
+import es from "../../../locales/es.json";
+import ja from "../../../locales/ja.json";
+import ko from "../../../locales/ko.json";
+import { translatorFor, type Locale, type Messages, type Translator } from "./config";
 
-export const LOCALES = ["en", "ko"] as const;
-export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = "en";
-export const LOCALE_COOKIE = "cp_locale";
+export * from "./config";
 
-export const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, ko };
+/** One flat `key: text` file per language in `locales/`. The four files hold the same keys. */
+export const dictionaries: Record<Locale, Messages> = { en, ko, ja, es };
 
-export function isLocale(value: unknown): value is Locale {
-  return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
-}
-
-export type Translator = (key: MessageKey, vars?: Record<string, string | number>) => string;
-
-/** `{name}` placeholders are replaced from `vars`; unknown placeholders are left as written. */
 export function createTranslator(locale: Locale): Translator {
-  const dictionary = dictionaries[locale];
-  return (key, vars) => {
-    const template = dictionary[key] ?? en[key] ?? key;
-    if (!vars) return template;
-    return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
-  };
+  return translatorFor(dictionaries[locale]);
 }
-
-export type { MessageKey };
