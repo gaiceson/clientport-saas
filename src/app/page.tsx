@@ -2,12 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { SiteFooter } from "@/components/SiteFooter";
-import { LocaleScope, PageLoading, ProgressTrack, Wordmark } from "@/components/ui";
+import { PortalPreview } from "@/components/PortalPreview";
+import { LocaleScope, PageLoading, Wordmark } from "@/components/ui";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { getI18n } from "@/lib/i18n/server";
 import { checkoutProviderLabel } from "@/lib/billing/checkout";
 import { PLANS } from "@/lib/plans";
-import { getTemplate } from "@/lib/templates";
 
 export default function HomePage() {
   return (
@@ -21,8 +21,6 @@ async function Landing() {
   const { locale, t } = await getI18n();
 
   const steps = ["1", "2", "3"] as const;
-  // The preview card borrows its two sample rows from the website template, in the visitor's language.
-  const preview = getTemplate("web");
   const plans = [
     { tier: "free", features: ["pricing.free.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
     { tier: "pro", features: ["pricing.pro.portals", "pricing.feature.templates", "pricing.feature.approvals", "pricing.feature.noBranding"] },
@@ -73,42 +71,7 @@ async function Landing() {
             </div>
           </div>
 
-          {/* A static picture of the client's view, built from the same parts as the real portal. */}
-          <figure aria-label={t("landing.preview.caption")}>
-            <div className="panel overflow-hidden" aria-hidden="true">
-              <div className="border-b border-line px-5 py-4">
-                <p className="text-sm text-muted">Northwind Studio</p>
-                <p className="mt-0.5 font-semibold">Acme website</p>
-                <div className="mt-3">
-                  <ProgressTrack steps={[true, true, true, true, false, false, false, false, false]} label="" />
-                </div>
-                <p className="mt-2 text-[13px] text-muted">{t("portal.progress", { done: 4, total: 9 })}</p>
-              </div>
-              <ul className="divide-y divide-line text-sm">
-                <li className="flex items-center justify-between gap-3 px-5 py-3">
-                  <span>{preview?.checklist[0].title[locale]}</span>
-                  <span className="badge-done">{t("portal.item.done")}</span>
-                </li>
-                <li className="px-5 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span>{preview?.milestones[0].title[locale]}</span>
-                    <span className="badge-wait">{t("milestone.status.in_review")}</span>
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <span className="btn-primary">{t("portal.milestone.approve")}</span>
-                    <span className="btn-secondary">{t("portal.milestone.requestRevision")}</span>
-                  </div>
-                </li>
-                <li className="flex items-center justify-between gap-3 px-5 py-3">
-                  <span>
-                    {t("invoice.kind.deposit")} <span className="text-muted tabular-nums">$3,000.00</span>
-                  </span>
-                  <span className="badge-wait">{t("invoice.status.due")}</span>
-                </li>
-              </ul>
-            </div>
-            <figcaption className="mt-3 text-[13px] text-muted">{t("landing.preview.caption")}</figcaption>
-          </figure>
+          <PortalPreview locale={locale} t={t} caption={t("landing.preview.caption")} />
         </section>
 
         <section className="border-t border-line bg-page">

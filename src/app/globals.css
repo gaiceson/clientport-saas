@@ -87,6 +87,14 @@ body {
     @apply border-transparent bg-transparent px-2 text-muted hover:bg-page hover:text-ink;
   }
 
+  /* Dashboard menu entries: links and the contact button share one look. */
+  .nav-link {
+    @apply inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:bg-page hover:text-ink;
+  }
+  .nav-link[aria-current="page"] {
+    @apply bg-accent-soft text-accent-strong;
+  }
+
   /* Social login: each button wears its provider's own colours rather than the theme's. */
   .btn-social {
     @apply flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-[filter];
